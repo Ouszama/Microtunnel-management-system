@@ -1,32 +1,45 @@
-Microtunnelling Management System
+# Microtunnelling Management System
 
-An open-source engineering and project management platform dedicated to the microtunnelling and pipe jacking industry.
+An open-source platform for planning, estimating and running microtunnelling and pipe jacking projects.
 
-Vision
+**Status: early stage.** The repository holds the structure, the rules and the documentation outline. Program code arrives in stages, starting with the calculation engine. Each file is audited before it is published.
 
-To bring together engineers, developers, contractors and industry professionals worldwide to develop a comprehensive platform for microtunnelling operations and project management.
+## What it will cover
 
-Core Modules
+- Project management for microtunnelling and pipe jacking works
+- Engineering calculations, including settlement and jacking forces
+- Drives, shafts and manholes: programme and sequence
+- Daily progress against plan
+- Equipment and manpower management
+- A generic cost estimation framework: quantities, rates, durations and mark-ups that each user sets for themself
+- A documented API
 
-* Project Management
-* Microtunnelling Cost Estimation
-* Pipe Jacking Engineering
-* Shaft Design and Management
-* Equipment and Manpower Management
-* Daily Progress Monitoring
-* Financial Management and Cash Flow
-* BOQ and Payment Certificates
-* Maintenance and Operations
-* Project Scheduling and Reporting
+## What it does not contain
 
-Collaboration
+No real prices, hire rates, salaries, margins, client or supplier data. Every figure shipped here is an invented sample. Each company supplies its own rates and rules through the plug-in points described in [docs/architecture.md](docs/architecture.md).
 
-We welcome engineers, developers and industry professionals to contribute ideas, technical knowledge, improvements and new features.
+## Layout
 
-Technology
+| Folder | Purpose |
+| --- | --- |
+| `backend/app/core/` | Sign-in, permissions, audit trail, settings, database |
+| `backend/app/engine/` | Estimate engine, programme, quantities, settlement |
+| `backend/app/modules/` | Projects, progress, equipment, manpower, purchasing |
+| `backend/app/plugins/` | The connection points, each with a simple default |
+| `backend/app/data/sample/` | Invented sample standard and rates |
+| `backend/migrations/` | Database structure |
+| `backend/tests/` | Tests on sample data only |
+| `frontend/` | Screens, styles and word lists |
+| `docs/` | Architecture, API, calculation methods |
 
-The platform is under development. Technical architecture and implementation details will be documented as the project evolves.
+## Technology
 
-License
+Python with FastAPI, PostgreSQL, and a plain JavaScript frontend. English first; the screens are prepared for other languages, including right-to-left.
 
-MIT License
+## Contributing
+
+Engineers, contractors and developers are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md) first. Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+## Licence
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
