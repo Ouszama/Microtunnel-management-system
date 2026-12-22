@@ -1,0 +1,83 @@
+# ---------------------------------------------------------------
+# Secrets and settings: never committed. Only .env.example is kept.
+# ---------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+secrets/
+credentials*
+*secret*.json
+*token*.json
+service-account*.json
+
+# ---------------------------------------------------------------
+# Data: no real records in this repository.
+# Only invented samples under backend/app/data/sample/ are kept.
+# ---------------------------------------------------------------
+*.csv
+*.tsv
+*.xls
+*.xlsx
+*.xlsm
+*.mpp
+*.doc
+*.docx
+*.pdf
+*.dwg
+*.dxf
+*.sql.gz
+*.dump
+*.bak
+*.backup
+*.sqlite
+*.sqlite3
+*.db
+backups/
+uploads/
+exports/
+data/private/
+!backend/app/data/sample/**
+
+# ---------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# ---------------------------------------------------------------
+# JavaScript, third-party libraries (downloaded on install)
+# ---------------------------------------------------------------
+node_modules/
+frontend/vendor/
+
+# ---------------------------------------------------------------
+# Editors, operating system, logs
+# ---------------------------------------------------------------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+~$*
