@@ -1,0 +1,1388 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settlement calculation</title>
+<script>
+/* theme: follow the page that holds this app (the hub), else the saved choice */
+(function () {
+  var th = 'light';
+  try { var p = window.parent !== window ? window.parent.document.documentElement : null; th = p && p.dataset.theme ? (p.dataset.theme === 'dark' ? 'dark' : 'light') : (localStorage.getItem('mtms-theme') === 'dark' ? 'dark' : 'light'); }
+  catch (e) { try { th = localStorage.getItem('mtms-theme') === 'dark' ? 'dark' : 'light'; } catch (_) {} }
+  document.documentElement.dataset.theme = th;
+})();
+</script>
+<!-- Built-in look for when the system's style files are not there; the system's tokens load after and win. -->
+<style>
+:root{--bg:#f5f7fb;--surface:#fff;--surface-2:#f6f8fc;--surface-3:#eef1f6;--text:#17243a;--text-strong:#13203a;--text-2:#263551;--muted:#71809a;--faint:#9aa6b8;--on-accent:#fff;--line:#e6ebf2;--line-soft:#eef1f5;--focus:#3b5bdb;
+ --accent:#4361ee;--accent-soft:#ebefff;--ok:#138b6c;--ok-soft:#e6f8f1;--warn:#b7770f;--warn-soft:#fff3dc;--bad:#c0392b;--bad-soft:#fde8e6;--info:#3b55c9;--info-soft:#ebefff;--check:#8a6500;--check-soft:#fff6d6;--check-line:#e0b100;
+ --font:'DM Sans',system-ui,'Segoe UI',Tahoma,sans-serif;--font-head:Manrope,'DM Sans',system-ui,sans-serif;--fs-xs:10px;--fs-s:11px;--fs-m:12px;--fs-l:14px;--fs-xl:17px;--fs-2xl:22px;--fs-3xl:31px;
+ --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:24px;--sp-8:32px;--r-s:6px;--r-m:8px;--r-l:12px;--r-xl:14px;--r-pill:999px;--shadow-1:0 1px 2px #1b2a4a0a,0 4px 14px #1b2a4a08;--shadow-2:0 8px 20px #1b2a4a14}
+:root[data-theme=dark]{--bg:#0d1424;--surface:#151f33;--surface-2:#1b263d;--surface-3:#223049;--text:#e3e9f4;--text-strong:#f4f7fc;--text-2:#cdd6e6;--muted:#93a1ba;--faint:#6f7d96;--line:#2a3752;--line-soft:#223049;--focus:#8aa2ff;--accent:#6c84ff;--accent-soft:#22305a;--ok:#4fd1ae;--ok-soft:#12352d;--warn:#f0bd68;--warn-soft:#3a2f14;--bad:#ff8a7a;--bad-soft:#3b201f;--info:#a9b8ff;--info-soft:#22305a;--check:#f2c879;--check-soft:#3a2f14;--check-line:#a07a14;color-scheme:dark}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/tokens.css">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:400 var(--fs-l)/1.5 var(--font);color:var(--text);background:var(--bg);overflow-x:hidden}
+.wrap{max-width:1240px;margin:0 auto;padding:var(--sp-4);display:grid;gap:var(--sp-4);min-width:0}
+.wrap>*{min-width:0}
+h1,h2,h3{font-family:var(--font-head);color:var(--text-strong);margin:0}
+h1{font-size:var(--fs-2xl)}h2{font-size:var(--fs-xl)}h3{font-size:var(--fs-l);margin:var(--sp-3) 0 var(--sp-2)}
+p{margin:0 0 var(--sp-2)}
+.sub{color:var(--muted);font-size:var(--fs-l)}
+.top{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center;justify-content:space-between}
+.row{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:flex-end}
+.row>.ds-field{flex:1 1 180px;min-width:0}
+.ds-field{font-size:var(--fs-m)}
+.ds-field input,.ds-field select{width:100%;min-width:0;font-size:var(--fs-l)}
+.ds-field input[type=checkbox]{width:auto}
+.ds-btn{font-size:var(--fs-l);min-height:38px}
+.ds-btn.sm{min-height:30px;padding:5px 10px;font-size:var(--fs-m)}
+.ds-btn[disabled]{opacity:.55;cursor:not-allowed}
+.hint{font-size:var(--fs-m);color:var(--muted);font-weight:400;display:block;overflow-wrap:anywhere}
+.ltr{direction:ltr;unicode-bidi:isolate;display:inline-block}
+.num{font-variant-numeric:tabular-nums}
+.start{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:var(--sp-3)}
+.way{border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-4);background:var(--surface-2);display:flex;flex-direction:column;gap:var(--sp-2);min-width:0}
+.way h3{margin:0}
+.way .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-weight:700;font-size:var(--fs-m);margin-inline-end:var(--sp-2)}
+.drop{border:2px dashed var(--line);border-radius:var(--r-l);padding:var(--sp-4);text-align:center;color:var(--muted);cursor:pointer;background:var(--surface)}
+.drop:hover,.drop.over,.drop:focus-visible{border-color:var(--accent);color:var(--text);outline:none}
+.msg{display:flex;gap:var(--sp-2);align-items:flex-start;border-radius:var(--r-m);padding:var(--sp-3);font-size:var(--fs-l);border:1px solid var(--line);background:var(--surface-2);overflow-wrap:anywhere}
+.msg.bad{background:var(--bad-soft);color:var(--bad);border-color:var(--bad)}.msg.warn{background:var(--warn-soft);color:var(--warn)}.msg.ok{background:var(--ok-soft);color:var(--ok)}.msg.check{background:var(--check-soft);color:var(--check);border-color:var(--check-line)}.msg.info{background:var(--info-soft);color:var(--info)}
+.msgs{display:grid;gap:var(--sp-2)}
+.box{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-l)}
+.ds-table td,.ds-table th{vertical-align:top}
+.ds-table{min-width:520px}
+.ds-table tr[aria-current=true] td{background:var(--accent-soft)}
+.ds-table td.wrapt{white-space:normal;min-width:140px;overflow-wrap:anywhere}
+.link{all:unset;cursor:pointer;color:var(--accent-text,var(--accent));font-weight:700;text-decoration:underline}.link:focus-visible{outline:2px solid var(--focus)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:var(--sp-3)}
+.ds-kpi strong span{display:inline-block;font:inherit;color:inherit;margin:0}
+.ds-kpi .k2{display:block;font:700 var(--fs-xl) var(--font-head);color:var(--text-2);margin-top:2px}
+.ds-kpi em{font-style:normal;font-size:var(--fs-xs);color:var(--faint);font-weight:400;margin-inline-start:var(--sp-1)}
+.chart-box{overflow:auto;border:1px solid var(--line);border-radius:var(--r-l);background:var(--surface)}
+svg.chart{display:block;min-width:600px;width:100%;height:auto;touch-action:pan-y;direction:ltr}
+svg.chart text{font:11px var(--font);fill:var(--text-2)}
+svg.chart .t2{fill:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);font-size:var(--fs-m);color:var(--text-2);margin:var(--sp-2) 0}
+.legend i{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-inline-end:6px}
+.legend i.d{border-top-style:dashed;border-top-width:2px}
+.asset{border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-3);margin-bottom:var(--sp-3);background:var(--surface-2);min-width:0}
+.asset .row{margin-bottom:var(--sp-2)}
+.how{font-size:var(--fs-l)}.how li{margin-bottom:var(--sp-2)}.how code{direction:ltr;unicode-bidi:isolate;display:inline-block;background:var(--surface-3);padding:1px 6px;border-radius:var(--r-s);font-size:var(--fs-m);overflow-wrap:anywhere}
+details>summary{cursor:pointer;font:700 var(--fs-xl) var(--font-head);color:var(--text-strong)}
+.sticky-print{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center}
+dialog.ds-dialog .body{overflow-wrap:anywhere}
+#printArea{display:none}
+#dform .row{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:var(--sp-3);align-items:start;margin-bottom:var(--sp-3)}
+#dform .ds-field input[type=checkbox]{align-self:flex-start;width:20px;height:20px}
+@media (max-width:600px){.wrap{padding:var(--sp-2)}.ds-panel{padding:var(--sp-3)}.kpis{grid-template-columns:1fr 1fr;gap:var(--sp-2)}.ds-kpi{padding:var(--sp-3)}.ds-kpi strong{font-size:var(--fs-xl)}.ds-kpi .k2{font-size:var(--fs-l)}.start{gap:var(--sp-2)}#dform .row{grid-template-columns:1fr 1fr}}
+/* print report: always light, A4 */
+@page{size:A4;margin:12mm}
+@media print{
+  body.printing>*:not(#printArea){display:none!important}
+  body.printing #printArea{display:block}
+  html,body{background:#fff!important}
+  #printArea{--bg:#fff;--surface:#fff;--surface-2:#f6f8fc;--surface-3:#eef1f6;--text:#17243a;--text-strong:#000;--text-2:#263551;--muted:#55627a;--faint:#6f7d96;--line:#c9d1de;--line-soft:#e6ebf2;--accent:#2f4bd0;--accent-soft:#ebefff;--ok:#0e6b53;--ok-soft:#e6f8f1;--warn:#8f5c00;--warn-soft:#fff3dc;--bad:#b02a1c;--bad-soft:#fde8e6;--info:#2f4bd0;--info-soft:#ebefff;--check:#6e5000;--check-soft:#fff6d6;--check-line:#e0b100;color:var(--text);background:#fff;font-size:11px}
+  #printArea .sec{break-before:page}#printArea .sec:first-of-type{break-before:auto}
+  #printArea table{break-inside:auto;font-size:10px;min-width:0!important}#printArea tr{break-inside:avoid}
+  #printArea .chart-box,#printArea .box{overflow:visible;max-height:none;border-color:var(--line)}
+  #printArea svg.chart{min-width:0!important;break-inside:avoid}
+  #printArea .ds-table-wrap{overflow:visible}
+  #printArea h1{font-size:18px}#printArea h2{font-size:15px;margin-top:8px}#printArea h3{font-size:12px}
+  #printArea .final{margin-top:12px;padding-top:6px;border-top:1px solid var(--line);font-weight:700}
+}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div id="printArea"></div>
+<dialog class="ds-dialog" id="dlg"></dialog>
+<script>
+/* ENGINE-START */
+const SettlementEngine = (() => {
+  /* Pure maths, no DOM. SI units inside (m, kPa). Volume loss in %, allowed settlement in mm.
+     Sources: Peck 1969; O'Reilly & New 1982; Mair, Taylor & Bracegirdle 1993; Rankin 1988. */
+  const PI = Math.PI, SQ2PI = Math.sqrt(2 * Math.PI), E_HALF = Math.exp(-0.5), E_15 = Math.exp(-1.5), SQ3 = Math.sqrt(3);
+  const GROUND = {
+    sand:  { K: 0.30, Kmin: 0.25, Kmax: 0.45, vlExp: 1.0,  vlCare: 2.0, cohesive: false, kAssumed: false },
+    loose: { K: 0.25, Kmin: 0.20, Kmax: 0.30, vlExp: 2.0,  vlCare: 4.0, cohesive: false, kAssumed: false },
+    gatch: { K: 0.35, Kmin: 0.25, Kmax: 0.45, vlExp: 0.75, vlCare: 1.5, cohesive: false, kAssumed: true },
+    clay:  { K: 0.50, Kmin: 0.40, Kmax: 0.60, vlExp: 1.0,  vlCare: 2.0, cohesive: true,  kAssumed: false },
+    rock:  { K: 0.45, Kmin: 0.40, Kmax: 0.60, vlExp: 0.5,  vlCare: 1.0, cohesive: false, kAssumed: true }
+  };
+  /* Cut diameter (m) by pipe inside diameter DN (mm). Typical values for slurry microtunnelling machines:
+     always check them against the manual of the machine you use, or type your own cut diameter. */
+  const CUT = {
+    400:  { m: 0.565, machine: 'Typical DN 400 machine',  kind: 'od',       manual: 'check your machine manual' },
+    800:  { m: 0.975, machine: 'Typical DN 800 machine',  kind: 'od',       manual: 'check your machine manual' },
+    1000: { m: 1.325, machine: 'Typical DN 1000 machine', kind: 'rockhead', manual: 'check your machine manual' },
+    1500: { m: 1.820, machine: 'Typical DN 1500 machine', kind: 'mixed',  manual: 'check your machine manual' },
+    2000: { m: 2.475, machine: 'Typical DN 2000 machine', kind: 'cut',     manual: 'check your machine manual' }
+  };
+  const isBlank = x => x === null || x === undefined || (typeof x === 'string' && x.trim() === '');
+  const num = x => {
+    if (isBlank(x)) return null;
+    if (typeof x === 'string') x = Number(x.trim().replace(',', '.'));
+    if (typeof x !== 'number' || !Number.isFinite(x)) return null;
+    return x;
+  };
+  function cutDefault(dnMm) {
+    const dn = num(dnMm);
+    if (dn === null || dn <= 0) return null;
+    const row = CUT[Math.round(dn)];
+    if (row && Math.abs(row.m) > 0 && Math.round(dn) === dn) return { m: row.m, assumed: false, row };
+    return { m: Math.round(1.25 * dn) / 1000, assumed: true, row: null };
+  }
+  const area = D => PI * D * D / 4;
+
+  /* ---- input checks: a list of field messages, never a silent zero ---- */
+  function validate(inp) {
+    const errs = [];
+    const add = (field, code, text) => errs.push({ field, code, text });
+    const need = (field, label, v, min0 = true, max = null) => {
+      if (isBlank(v)) { add(field, 'missing', label + ' is missing'); return null; }
+      const n = num(v);
+      if (n === null) { add(field, 'not_number', label + ' is not a number'); return null; }
+      if (min0 && n <= 0) { add(field, 'too_small', label + ' must be more than 0'); return null; }
+      if (max !== null && n > max) { add(field, 'too_big', label + ' must not be more than ' + max); return null; }
+      return n;
+    };
+    inp = inp || {};
+    const D = need('D', 'Cut diameter', inp.D);
+    const mode = inp.depthMode;
+    if (mode !== 'axis' && mode !== 'invert') add('depthMode', 'missing', 'Depth type is missing');
+    const depth = need('depth', 'Depth', inp.depth);
+    let DN = null;
+    if (!isBlank(inp.DN)) DN = need('DN', 'Pipe inside diameter', inp.DN);
+    else if (mode === 'invert') add('DN', 'missing', 'Pipe inside diameter is missing (needed for invert depth)');
+    if (D !== null && DN !== null && DN >= D) add('DN', 'dn_ge_d', 'Pipe inside diameter must be smaller than the cut diameter');
+    const K = need('K', 'K', inp.K, true, 1);
+    need('VL', 'Volume loss', inp.VL, true, 100);
+    if (!isBlank(inp.gw)) { const g = num(inp.gw); if (g === null) add('gw', 'not_number', 'Water level is not a number'); else if (g < 0) add('gw', 'too_small', 'Water level cannot be negative'); }
+    if (!isBlank(inp.Dp)) need('Dp', 'Pipe outside diameter', inp.Dp);
+    if (D !== null && depth !== null && (mode === 'axis' || (mode === 'invert' && DN !== null && DN < D))) {
+      const z0 = mode === 'invert' ? depth - DN / 2 : depth;
+      if (z0 <= D / 2) add('depth', 'no_cover', 'Depth is too small: the crown would be at or above ground level');
+    }
+    return errs;
+  }
+
+  /* ---- geometry and curve ---- */
+  function geometry(inp) {
+    const D = num(inp.D), K = num(inp.K), VL = num(inp.VL), depth = num(inp.depth), DN = num(inp.DN);
+    const A = area(D), Vs = VL / 100 * A;
+    const z0 = inp.depthMode === 'invert' ? depth - DN / 2 : depth;
+    const C = z0 - D / 2, i = K * z0, Smax = Vs / (SQ2PI * i);
+    return { D, K, VL, A, Vs, z0, C, cd: C / D, i, Smax, zref: z0, cohesive: !!inp.cohesive,
+      slopeMax: Smax / i * E_HALF, halfWidth: 3 * i, tensionMax: 2 * Smax / z0 * E_15, yTension: SQ3 * i };
+  }
+  /* A profile is { i, Smax, zref }: the surface one is the geometry itself; one at depth is from depthProfile. */
+  const S = (p, y) => p.Smax * Math.exp(-(y * y) / (2 * p.i * p.i));
+  const slope = (p, y) => S(p, y) * Math.abs(y) / (p.i * p.i);
+  const strain = (p, y) => S(p, y) / p.zref * (1 - y * y / (p.i * p.i));   // + = compression, - = tension
+  function depthProfile(g, z) {
+    z = num(z);
+    if (z === null) return { status: 'invalid' };
+    if (z < 0) return { status: 'invalid' };
+    if (z >= g.z0 - g.D / 2) return { status: 'in tunnel zone' };
+    const iz = g.cohesive ? g.K * g.z0 * (0.35 + 0.65 * (1 - z / g.z0)) : g.K * (g.z0 - z);
+    const Vs = g.Vs;
+    return { status: 'ok', z, i: iz, Smax: Vs / (SQ2PI * iz), zref: g.z0 - z };
+  }
+  function rankinSlope(s) { return s < 1 / 500 ? 1 : s <= 1 / 200 ? 2 : s <= 1 / 50 ? 3 : 4; }
+  function rankinSettle(mm) { return mm < 10 ? 1 : mm <= 50 ? 2 : mm <= 75 ? 3 : 4; }
+  const rankin = (slopeVal, settleM) => Math.max(rankinSlope(slopeVal), rankinSettle(settleM * 1000));
+
+  /* ---- a range of offsets y1..y2 from the centre line ---- */
+  function range(p, y1, y2) {
+    const lo = Math.min(y1, y2), hi = Math.max(y1, y2), width = hi - lo;
+    const inside = y => y >= lo && y <= hi;
+    const pts = [lo, hi];
+    const sPts = [lo, hi], tPts = [lo, hi];
+    if (inside(0)) sPts.push(0);
+    [p.i, -p.i].forEach(y => { if (inside(y)) pts.push(y); });
+    [SQ3 * p.i, -SQ3 * p.i].forEach(y => { if (inside(y)) tPts.push(y); });
+    const Smax = Math.max(...sPts.map(y => S(p, y)));
+    const sl = Math.max(...pts.map(y => slope(p, y)));
+    const diff = Math.abs(S(p, lo) - S(p, hi));
+    const tension = Math.max(0, ...tPts.map(y => -strain(p, y)));
+    return { S: Smax, slope: sl, diff, width, tilt: width > 0 ? diff / width : null, tension };
+  }
+  /* y1 is the edge nearest the centre line: the width runs away from the tunnel, on the left side as on the right. */
+  const farEdge = (y1, width) => y1 < 0 ? y1 - width : y1 + width;
+  /* Check one asset. g = geometry for one volume loss. a = { y1, width, z, allowS (mm), slopeN } (m, m, m, mm, n). */
+  function checkAsset(g, a) {
+    const errs = [];
+    const y1 = num(a.y1), width = isBlank(a.width) ? 0 : num(a.width), z = isBlank(a.z) ? 0 : num(a.z);
+    const allowS = isBlank(a.allowS) ? 10 : num(a.allowS), n = isBlank(a.slopeN) ? 500 : num(a.slopeN);
+    if (isBlank(a.y1)) errs.push({ field: 'y1', code: 'missing', text: 'Offset is missing' });
+    else if (y1 === null) errs.push({ field: 'y1', code: 'not_number', text: 'Offset is not a number' });
+    if (width === null) errs.push({ field: 'width', code: 'not_number', text: 'Width is not a number' });
+    else if (width < 0) errs.push({ field: 'width', code: 'too_small', text: 'Width cannot be negative' });
+    if (z === null) errs.push({ field: 'z', code: 'not_number', text: 'Depth is not a number' });
+    else if (z < 0) errs.push({ field: 'z', code: 'too_small', text: 'Depth cannot be negative' });
+    if (allowS === null) errs.push({ field: 'allowS', code: 'not_number', text: 'Allowed settlement is not a number' });
+    else if (allowS <= 0) errs.push({ field: 'allowS', code: 'too_small', text: 'Allowed settlement must be more than 0' });
+    if (n === null) errs.push({ field: 'slopeN', code: 'not_number', text: 'Allowed slope is not a number' });
+    else if (n <= 0) errs.push({ field: 'slopeN', code: 'too_small', text: 'Allowed slope must be more than 0' });
+    if (errs.length) return { status: 'invalid', errors: errs };
+    const p = z === 0 ? g : depthProfile(g, z);
+    if (p.status === 'in tunnel zone') return { status: 'in tunnel zone' };
+    if (p.status === 'invalid') return { status: 'invalid', errors: [{ field: 'z', code: 'not_number', text: 'Depth is not valid' }] };
+    const r = range(p, y1, farEdge(y1, width));
+    const allowM = allowS / 1000, allowSlope = 1 / n;
+    const okS = r.S <= allowM * (1 + 1e-12), okSlope = r.slope <= allowSlope * (1 + 1e-12);
+    // every result scales with Vs, so the highest volume loss that still meets both limits is linear
+    const ratios = [];
+    if (r.S > 0) ratios.push(allowM / r.S);
+    if (r.slope > 0) ratios.push(allowSlope / r.slope);
+    let maxVL = ratios.length ? g.VL * Math.min(...ratios) : null;
+    return { status: 'ok', S: r.S, slope: r.slope, diff: r.diff, width: r.width, tilt: r.tilt, tension: r.tension,
+      rankin: rankin(r.slope, r.S), okS, okSlope, ok: okS && okSlope, allowS, slopeN: n, maxVL, i: p.i, zref: p.zref };
+  }
+  /* Full closure of the annulus (no lubrication or grout): (D^2 - Dp^2) / D^2 as a percentage. */
+  function overcut(D, Dp) {
+    D = num(D); Dp = num(Dp);
+    if (D === null || D <= 0) return { ok: false, code: 'missing', text: 'Cut diameter is missing' };
+    if (Dp === null || Dp <= 0) return { ok: false, code: 'missing', text: 'Pipe outside diameter is missing' };
+    if (Dp >= D) return { ok: false, code: 'dp_ge_d', text: 'Pipe outside diameter must be smaller than the cut diameter' };
+    return { ok: true, VLgap: (D * D - Dp * Dp) / (D * D) * 100 };
+  }
+  /* Warnings as codes and values; the page writes the words (and translates them). */
+  function warnings(inp, g) {
+    const w = [];
+    if (g.cd < 1) w.push({ code: 'very_shallow', level: 'bad', v: { cd: g.cd } });
+    else if (g.cd < 1.5) w.push({ code: 'shallow', level: 'warn', v: { cd: g.cd } });
+    const gw = isBlank(inp.gw) ? null : num(inp.gw);
+    if (gw === null) w.push({ code: 'gw_unknown', level: 'check', v: {} });
+    else {
+      const DN = num(inp.DN);
+      const invert = inp.depthMode === 'invert' ? num(inp.depth) : g.z0 + (DN !== null ? DN / 2 : g.D / 2);
+      if (gw < invert) {
+        const ha = Math.max(0, g.z0 - gw), hc = Math.max(0, g.C - gw);
+        w.push({ code: 'gw_above_invert', level: 'bad', v: { gw, headAxis: ha, headCrown: hc, kPaAxis: ha * 9.81, kPaCrown: hc * 9.81 } });
+      }
+    }
+    if (inp.cutAssumed) w.push({ code: 'cut_assumed', level: 'check', v: {} });
+    if (inp.depthFromTender && inp.depthMode === 'invert') w.push({ code: 'depth_tender', level: 'check', v: {} });
+    w.push({ code: 'not_included', level: 'info', v: {} });
+    return w;
+  }
+  function analyse(inp) {
+    const errors = validate(inp);
+    if (errors.length) return { ok: false, errors };
+    const g = geometry(inp);
+    return { ok: true, g, warnings: warnings(inp, g) };
+  }
+  /* Largest of 1, 2, 5, 10, 20, 50 ... not above x (at least 1): a round scale for the chart. */
+  function niceScale(x) {
+    if (!Number.isFinite(x) || x <= 1) return 1;
+    const e = Math.pow(10, Math.floor(Math.log10(x)));
+    const m = x / e;
+    return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * e;
+  }
+  function kStatus(ground, K) {
+    const c = GROUND[ground]; K = num(K);
+    if (!c || K === null) return 'unknown';
+    return (K >= c.Kmin - 1e-12 && K <= c.Kmax + 1e-12) ? 'in' : 'out';
+  }
+  return { GROUND, CUT, num, isBlank, cutDefault, area, validate, geometry, S, slope, strain, depthProfile,
+    rankin, rankinSlope, rankinSettle, range, farEdge, checkAsset, overcut, warnings, analyse, niceScale, kStatus };
+})();
+/* ENGINE-END */
+
+/* ================= helpers ================= */
+const E = SettlementEngine;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+const N = v => { if (v === '' || v == null) return null; const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
+const fx = (x, dp) => (typeof x === 'number' && Number.isFinite(x)) ? x.toFixed(dp) : '–';
+const L = s => `<span class="ltr num">${s}</span>`;           // numbers and formulas stay left-to-right
+const fmtMM = m => { if (!Number.isFinite(m)) return '–'; const v = m * 1000; return v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2); };
+const fmtSlope = s => !Number.isFinite(s) ? '–' : s <= 0 ? '0' : '1/' + Math.round(1 / s);
+const fmtStrain = e => { if (!Number.isFinite(e)) return '–'; const v = e * 100; return v === 0 ? '0' : v >= 1 ? v.toFixed(2) : v >= 0.01 ? v.toFixed(3) : v.toPrecision(2); };
+const fmtVL = v => v == null ? null : v >= 100 ? '100+' : v >= 10 ? v.toFixed(1) : v.toFixed(2);
+
+/* ================= words (English / Arabic) ================= */
+const I18N = {
+en: {
+ app: 'Settlement calculation', app_s: 'Ground settlement over microtunnelling and pipe-jacking drives, with a check of buildings and utilities near each drive.',
+ calc: 'Calculation', new: 'New', rename: 'Rename', dup: 'Duplicate', del: 'Delete', ok: 'OK', cancel: 'Cancel', close: 'Close',
+ calc_name: 'Calculation name', calc_default: 'Calculation {0}', del_calc_q: 'Delete the calculation "{0}" with all its drives? This cannot be undone.',
+ bad_store: 'The saved data could not be read. A copy was kept (browser storage key mtms.set.v1.bad) and you can start again here.',
+ save_fail: 'Could not save in this browser (storage may be full).',
+ start: 'Start here', start_s: 'Fill the calculation from the system or from a file, or type it by hand.',
+ w1: 'Pick from the system', w1_s: 'Choose a project or a tender that already holds the drives.',
+ w2: 'Upload a file', w2_s: 'Profile, services or data file: PDF, Excel, CSV, Word or a ZIP of them.',
+ w3: 'Type by hand', w3_s: 'Add a drive and fill in the pipe size, depth and ground yourself.',
+ search: 'Search projects and tenders', pick_ph: 'Choose…', projects: 'Projects', tenders: 'Tenders', read_it: 'Read it', reading: 'Reading…', list_loading: 'Loading the list…',
+ src_opt: '{0} · {1} drives, {2} with depth', src_opt_t: '{0} · {1} drives', no_match: 'Nothing matches your search.',
+ drop: 'Drop files here or press to choose', drop_s: 'Accepted: pdf, xlsx, xls, xlsm, csv, docx, zip',
+ add_hand: 'Add a drive by hand',
+ e_auth: 'No access to this part of the system. Ask for access, or upload a file or type by hand.', e_auth_p: 'No access to Projects here.', e_auth_t: 'No access to Tendering here.',
+ e_net: 'The server could not be reached. You can upload a file or type by hand.', e_404: 'This reading service is not available here. You can still type by hand.',
+ e_bad: 'The file could not be read: {0}', e_none: 'Nothing usable was found in this source.', e_srv: 'The server answered with an error ({0}).',
+ rv: 'Review before adding', rv_from: 'Read from', k_project: 'project', k_tender: 'tender', k_upload: 'uploaded files',
+ rv_read: 'What was read', rv_unread: 'What was not read, and why', rv_warn: 'Warnings from the reader', rv_none: 'None',
+ rv_drives: 'Drives found', rv_svcs: 'Services found', rv_gw: 'Groundwater', rv_ground: 'Ground class', rv_prof: 'Profile points',
+ rv_sel: '{0} of {1} drives ticked', all_on: 'Tick all shown', all_off: 'Untick all shown', filter_text: 'Filter by code or text', filter_status: 'Filter by status', any: 'All',
+ add_to: 'Add to this calculation', add_to_n: 'Add {0} drives to this calculation', discard: 'Discard', added: '{0} drives added.', added_s: '{0} services became buildings and utilities.',
+ dup_title: 'Some drives are already here', dup_text: '{0} of the ticked drives have a code that is already in this calculation. Replace them (their inputs and assets are overwritten), keep both, or cancel?',
+ replace: 'Replace', keep_both: 'Keep both',
+ gw_deep_txt: 'Not met in the boreholes', gw_val: '{0} m below ground', source: 'Source', quotes: 'Quoted text', not_given: 'Not given',
+ ground_found: 'Ground class found: {0}. Every added drive will use it, tagged check.', ground_none: 'No ground class found. Added drives use sand, tagged assumed, check.',
+ svc_apply: 'Apply to', svc_all: 'All added drives', svc_sel: 'Only the drive open now: {0}', svc_ex: 'All drives already here', fill_btn: 'Fill the drives already in this calculation', fill_none: 'These files hold no drives. Pick a project or add a drive first, then read the file again.', filled_gw: 'Water level filled in {0} drives.', filled_gr: 'Ground type filled in {0} drives.', svc_skip: 'Services ticked become buildings and utilities of the drives you choose. A service with no depth or offset is added but not checked.',
+ prof_use: 'Use the shallowest profile depth ({0} m) for added drives that have no depth', prof_shallow: 'Shallowest point: {0} m depth{1}. The shallowest point governs.',
+ prof_at: ' at chainage {0}', prof_file: 'File {0}, page {1}', prof_depth_note: 'Shallowest profile point ({0}), check',
+ c_ch: 'Chainage', c_gl: 'Ground level', c_il: 'Invert level', c_depth: 'Depth',
+ sm_total: 'Drives', sm_studied: 'Drives studied', sm_missing: 'Drives missing data', sm_worst: 'Worst settlement (careful)', sm_over: 'Assets over limit', sm_notchk: 'Assets not checked',
+ sm_none: 'none', drives: 'Drives', add: 'Add drive', dupd: 'Duplicate drive', deld: 'Delete drive', del_drive_q: 'Delete drive "{0}"?',
+ sort: 'Order', sort_in: 'As entered', sort_s: 'Careful settlement, highest first', f_status: 'Status',
+ st_all: 'All', st_missing: 'Missing data', st_over: 'Assets over limit', st_vshallow: 'Very shallow', st_notchecked: 'Assets not checked', st_shallow: 'Shallow', st_check: 'Calculated, check', st_ok: 'Calculated',
+ st_no_depth: 'Missing depth', st_no_dia: 'Missing diameter', st_needs: 'Needs input',
+ no_drives: 'No drives yet. Pick a project or tender, upload a file, or add a drive by hand.', no_shown: 'No drive matches the filter.',
+ t_code: 'Code', t_dn: 'DN (mm)', t_cut: 'Cut Ø (m)', t_depth: 'Depth (m)', t_ground: 'Ground', t_K: 'K', t_vle: 'VL expected %', t_vlc: 'VL careful %', t_se: 'Smax expected (mm)', t_sc: 'Smax careful (mm)', t_w: 'Trough half width 3i (m)', t_sl: 'Max slope', t_status: 'Status',
+ p_summary: 'Summary', p_sum_note: 'One line per drive. The full calculation of each drive follows from the next page.', p_status: 'Status', d_title: 'Drive', d_inputs: 'Inputs', f_code: 'Drive code', f_dn: 'Pipe size DN (inside diameter, mm)', f_dn_o: 'Other DN (mm)', other: 'Other…', f_cut: 'Cut diameter D (m)', f_dp: 'Pipe outside diameter (mm), optional',
+ f_mode: 'Depth given as', m_axis: 'Axis depth (to the pipe centre)', m_invert: 'Invert depth (to the pipe bottom)', f_depth: 'Depth (m below ground)', f_ground: 'Ground', f_K: 'Trough width factor K', f_vle: 'Volume loss, expected (%)', f_vlc: 'Volume loss, careful (%)',
+ f_gw: 'Water level (m below ground)', f_clay: 'Soil behaves as clay (for assets below ground)',
+ g_sand: 'Sand', g_loose: 'Loose sand', g_gatch: 'Gatch', g_clay: 'Clay', g_rock: 'Rock',
+ tag_assumed: 'assumed, check', tag_check: 'check', tag_typed: 'typed by you', use_default: 'Use default', pub_range: 'Published range for this ground: {0} to {1}', k_out: 'Outside the range for this ground ({0} to {1}): check',
+ cut_src: 'Source: {0} {1}, {2}', cut_assumed: '1.25 × DN, assumed', cut_pick: 'Pick the pipe size first',
+ kind_od: 'outside diameter', kind_rockhead: 'rock head cut', kind_mixed: 'mixed head cut', kind_cut: 'cut',
+ depth_derived: 'Axis depth z0 = {0} m, cover C = {1} m, C/D = {2}', depth_from: 'Depth read from the source as invert depth: check', gw_src: 'Source: {0}', gw_deep_h: 'Not met in the boreholes',
+ ground_from: 'From the source file: check', ground_ass: 'Assumed, check',
+ from_src: 'From the source', len: 'Length (m)', st_src: 'Status in source',
+ r_title: 'Results', r_inputs_needed: 'Some inputs are missing or not possible, so no results are shown:',
+ err_missing: '{0} is missing', err_not_number: '{0} is not a number', err_too_small: '{0} must be more than 0', err_too_big: '{0} is too large', err_dn_ge_d: 'Pipe size DN must be smaller than the cut diameter', err_no_cover: 'Depth is too small: the pipe crown would be at or above ground level',
+ ef_D: 'Cut diameter', ef_DN: 'Pipe size DN', ef_depth: 'Depth', ef_depthMode: 'Depth type', ef_K: 'K', ef_VLe: 'Volume loss (expected)', ef_VLc: 'Volume loss (careful)', ef_gw: 'Water level', ef_Dp: 'Pipe outside diameter', ef_y1: 'Offset', ef_width: 'Width', ef_z: 'Depth', ef_allowS: 'Allowed settlement', ef_slopeN: 'Allowed slope',
+ expected: 'Expected', careful: 'Careful',
+ k_smax: 'Maximum settlement Smax', k_w: 'Trough half width 3i', k_w_same: 'same for expected and careful', k_slope: 'Maximum slope', k_tens: 'Maximum tensile strain',
+ facts: 'Axis depth z0 = {0} m · cover C = {1} m · C/D = {2} · i = {3} m · Vs (expected) = {4} L per m',
+ w_very_shallow: 'Very shallow (C/D = {0}): the method is not reliable here. There is a risk of heave or collapse; get a specialist study.', w_shallow: 'Shallow (C/D = {0}): treat the numbers as a guide only.',
+ w_gw_unknown: 'Check: the water level is unknown.', w_gw_deep: 'Water was not met in the boreholes. Check on site.', w_gw_above: 'Water ({0} m below ground) is above the pipe invert. Head at the axis {1} m ({2} kPa), at the crown {3} m ({4} kPa). Closed-face slurry support is needed, and there is a risk of sand loss at the shafts.',
+ w_cut_assumed: 'Cut diameter is assumed from the pipe size: check.', w_depth_tender: 'Depth was read from the source and taken as invert depth: check.',
+ w_not_included: 'Not included: settlement from dewatering or consolidation, and settlement from shaft excavation.',
+ chart_title: 'Cross-section across the drive', chart_scale: 'Settlement curves are drawn ×{0} larger. The tunnel, depths and offsets are at true scale.',
+ lg_ground: 'Ground before tunnelling', lg_exp: 'Settled ground, expected', lg_care: 'Settled ground, careful', lg_water: 'Water level', lg_ok: 'Asset within limits', lg_over: 'Asset over limit', lg_zone: 'Asset in tunnel zone', lg_nc: 'Asset not checked',
+ hover_hint: 'Move the pointer over the chart, or focus it and use the arrow keys, to read the settlement at an offset.', hover_read: 'At offset y = {0} m ({1} i): expected {2} mm, careful {3} mm',
+ chart_axis: 'Axis z0 = {0} m', chart_water: 'Water {0} m',
+ s_table: 'Settlement across the trough', s_off: 'Offset', s_y: 'y (m)',
+ overcut: 'Overcut guide', overcut_txt: 'If the gap between the pipe and the cut closed completely with no lubrication or grout, the volume loss would be {0} %. Your expected value is {1} % and careful value {2} %.', overcut_err: 'Overcut guide not shown: {0}',
+ a_title: 'Buildings and utilities near this drive', a_add: 'Add building or utility', a_del: 'Delete', a_empty: 'No buildings or utilities entered, so none were checked.',
+ a_name: 'Name', a_type: 'Type', ty_building: 'Building', ty_utility: 'Utility', ty_road: 'Road', a_y1: 'Nearest offset from the centre line (m, minus = left)', a_w: 'Width (m)', a_z: 'Depth of foundation or pipe below ground (m, 0 = surface)', a_s: 'Allowed settlement (mm)', a_n: 'Allowed slope 1/n, n =',
+ a_default: 'Asset {0}', a_from: 'From the source: {0}', a_note: 'Note: {0}',
+ a_case: 'Case', a_set: 'Settlement (mm)', a_slope: 'Slope', a_tilt: 'Tilt', a_tens: 'Tensile strain (%)', a_rank: 'Rankin', a_res: 'Result', a_maxvl: 'Highest allowed VL (%)',
+ res_ok: 'OK', res_over: 'OVER', a_zone: 'Inside the tunnel zone (at or below the crown): no value is given.', a_missing: 'Not checked: missing {0}.', a_missing_depth: 'depth', a_missing_offset: 'offset', a_invalid: 'Not checked: {0}.', a_blocked: 'Not checked until the drive inputs are complete.',
+ rk1: 'Negligible', rk2: 'Slight', rk3: 'Moderate', rk4: 'High', rk_cat: 'Category {0}: {1}', no_limit: 'no limit reached', tilt_na: 'n/a (width 0)',
+ how: 'How it is calculated', how_sub: 'Formulas with this drive\'s own numbers. Single drive only: parallel drives are not combined.',
+ h1: 'Excavated area: A = π·D²/4', h2: 'Volume lost per metre: Vs = VL/100 · A', h3: 'Axis depth: z0 = {0}', h3_axis: 'depth given to the axis', h3_inv: 'invert depth − DN/2', h3b: 'Cover: C = z0 − D/2', h4: 'Trough width: i = K · z0', h5: 'Maximum settlement: Smax = Vs / (√(2π) · i)', h6: 'Settlement at offset y: S(y) = Smax · exp(−y² / 2i²)',
+ h7: 'Slope: S(y) · |y| / i², largest at y = i: Smax / i · e^−0.5', h8: 'Half width of the trough: 3i', h9: 'Horizontal strain: ε(y) = S(y)/z0 · (1 − y²/i²), compression is positive, largest tension 2·Smax/z0 · e^−1.5 at y = √3·i',
+ h10: 'At depth z below ground (buried pipe or foundation): sand i = K·(z0 − z); clay i = K·z0·(0.35 + 0.65·(1 − z/z0)) (after Mair et al. 1993). Smax uses the same Vs. Strain uses (z0 − z).',
+ h11: 'Range check for a building or utility: largest settlement over its length, largest slope (at its ends or at ±i), difference between its ends, tilt = difference / width, largest tension (at its ends or at ±√3·i).',
+ h12: 'Rankin (1988) category by the worse of slope and settlement: 1 negligible (under 1/500 and under 10 mm), 2 slight (1/500 to 1/200, 10 to 50 mm), 3 moderate (1/200 to 1/50, 50 to 75 mm), 4 high (over 1/50 or over 75 mm).',
+ h13: 'Highest allowed volume loss: results grow in step with VL, so VL(max) = VL × the smaller of (allowed settlement / settlement) and (allowed slope / slope).',
+ h14: 'Overcut guide: VL(gap) = (D² − Dp²) / D² × 100 %, if the gap closed completely.',
+ sources: 'Sources', src1: 'Peck, R.B. (1969) Deep excavations and tunnelling in soft ground.', src2: 'O\'Reilly, M.P. and New, B.M. (1982) Settlements above tunnels in the United Kingdom.', src3: 'Mair, R.J., Taylor, R.N. and Bracegirdle, A. (1993) Subsurface settlement profiles above tunnels in clays.', src4: 'Rankin, W.J. (1988) Ground movements resulting from urban tunnelling.',
+ assumptions: 'Assumptions and what is not included', as1: 'Settlement follows a normal curve (Gaussian trough) from a volume loss that you choose; real volume loss depends on the machine, face control, lubrication and the ground.', as2: 'Expected and careful volume loss, K and the cut diameter shown with a check tag are assumed values.',
+ as3: 'Dewatering or consolidation settlement and shaft excavation settlement are not included.', as4: 'One drive at a time. Parallel or crossing drives are not added together.', as5: 'Depth read from a source is taken as invert depth and must be checked.',
+ print: 'Print report', p_sel: 'Selected drive', p_all: 'All drives', p_which: 'Print', p_inputs: 'Inputs', p_date: 'Date', p_calc: 'Calculation', p_final: 'For checking and planning. Engineering approval stays with a qualified engineer.', p_none: 'No drive to print.'
+},
+ar: {
+ app: 'حساب الهبوط', app_s: 'هبوط التربة فوق مسارات النفق الدقيق ودفع الأنابيب، مع فحص المباني والخدمات القريبة من كل مسار.',
+ calc: 'الحساب', new: 'جديد', rename: 'إعادة تسمية', dup: 'نسخ', del: 'حذف', ok: 'موافق', cancel: 'إلغاء', close: 'إغلاق',
+ calc_name: 'اسم الحساب', calc_default: 'حساب {0}', del_calc_q: 'حذف الحساب "{0}" مع كل مساراته؟ لا يمكن التراجع.',
+ bad_store: 'تعذّرت قراءة البيانات المحفوظة. تم الاحتفاظ بنسخة منها (المفتاح mtms.set.v1.bad) ويمكنك البدء من جديد هنا.',
+ save_fail: 'تعذّر الحفظ في هذا المتصفح (قد تكون المساحة ممتلئة).',
+ start: 'ابدأ من هنا', start_s: 'عبّئ الحساب من النظام أو من ملف، أو اكتبه يدوياً.',
+ w1: 'اختيار من النظام', w1_s: 'اختر مشروعاً أو مناقصة تحتوي المسارات.',
+ w2: 'رفع ملف', w2_s: 'ملف مقطع أو خدمات أو بيانات: PDF أو إكسل أو CSV أو وورد أو ZIP منها.',
+ w3: 'كتابة يدوية', w3_s: 'أضف مساراً واكتب قطر الأنبوب والعمق والتربة بنفسك.',
+ search: 'ابحث في المشاريع والمناقصات', pick_ph: 'اختر…', projects: 'المشاريع', tenders: 'المناقصات', read_it: 'قراءة', reading: 'جارٍ القراءة…', list_loading: 'جارٍ تحميل القائمة…',
+ src_opt: '{0} · {1} مسار، {2} بعمق', src_opt_t: '{0} · {1} مسار', no_match: 'لا شيء يطابق بحثك.',
+ drop: 'أسقط الملفات هنا أو اضغط للاختيار', drop_s: 'المقبول: pdf, xlsx, xls, xlsm, csv, docx, zip',
+ add_hand: 'إضافة مسار يدوياً',
+ e_auth: 'لا توجد صلاحية لهذا الجزء من النظام. اطلب الصلاحية، أو ارفع ملفاً أو اكتب يدوياً.', e_auth_p: 'لا توجد صلاحية للمشاريع هنا.', e_auth_t: 'لا توجد صلاحية للمناقصات هنا.',
+ e_net: 'تعذّر الوصول إلى الخادم. يمكنك رفع ملف أو الكتابة يدوياً.', e_404: 'خدمة القراءة غير متاحة هنا. ما زال بإمكانك الكتابة يدوياً.',
+ e_bad: 'تعذّرت قراءة الملف: {0}', e_none: 'لم يُعثر على شيء مفيد في هذا المصدر.', e_srv: 'ردّ الخادم بخطأ ({0}).',
+ rv: 'مراجعة قبل الإضافة', rv_from: 'المقروء من', k_project: 'مشروع', k_tender: 'مناقصة', k_upload: 'ملفات مرفوعة',
+ rv_read: 'ما تمت قراءته', rv_unread: 'ما لم تتم قراءته وسببه', rv_warn: 'تحذيرات القارئ', rv_none: 'لا شيء',
+ rv_drives: 'المسارات الموجودة', rv_svcs: 'الخدمات الموجودة', rv_gw: 'المياه الجوفية', rv_ground: 'نوع التربة', rv_prof: 'نقاط المقطع',
+ rv_sel: 'تم تحديد {0} من {1} مسار', all_on: 'تحديد كل المعروض', all_off: 'إلغاء تحديد كل المعروض', filter_text: 'تصفية بالرمز أو النص', filter_status: 'تصفية بالحالة', any: 'الكل',
+ add_to: 'إضافة إلى هذا الحساب', add_to_n: 'إضافة {0} مسار إلى هذا الحساب', discard: 'تجاهل', added: 'تمت إضافة {0} مسار.', added_s: 'تحوّل {0} من الخدمات إلى مبانٍ وخدمات للفحص.',
+ dup_title: 'بعض المسارات موجودة هنا', dup_text: '{0} من المسارات المحددة رمزها موجود في هذا الحساب. هل تستبدلها (تُستبدل مدخلاتها وعناصرها)، أم تبقي الاثنين، أم تلغي؟',
+ replace: 'استبدال', keep_both: 'إبقاء الاثنين',
+ gw_deep_txt: 'لم يُصادف في الجسّات', gw_val: '{0} م تحت سطح الأرض', source: 'المصدر', quotes: 'النص المقتبس', not_given: 'غير مذكور',
+ ground_found: 'نوع التربة الموجود: {0}. سيستخدمه كل مسار مضاف مع وسم تحقق.', ground_none: 'لم يُعثر على نوع التربة. المسارات المضافة تستخدم الرمل مع وسم مفترض، تحقق.',
+ svc_apply: 'تطبيق على', svc_all: 'كل المسارات المضافة', svc_sel: 'المسار المفتوح الآن فقط: {0}', svc_ex: 'كل المسارات الموجودة هنا', fill_btn: 'تعبئة المسارات الموجودة في هذا الحساب', fill_none: 'لا توجد مسارات في هذه الملفات. اختر مشروعاً أو أضف مساراً أولاً ثم اقرأ الملف مرة أخرى.', filled_gw: 'تمت تعبئة منسوب المياه في {0} مسار.', filled_gr: 'تمت تعبئة نوع التربة في {0} مسار.', svc_skip: 'الخدمات المحددة تصبح مباني وخدمات للمسارات التي تختارها. الخدمة بلا عمق أو إزاحة تُضاف لكن لا تُفحص.',
+ prof_use: 'استخدم أقل عمق في المقطع ({0} م) للمسارات المضافة التي بلا عمق', prof_shallow: 'أقل نقطة عمقاً: {0} م{1}. أقل نقطة عمقاً هي الحاكمة.',
+ prof_at: ' عند المحطة {0}', prof_file: 'الملف {0}، الصفحة {1}', prof_depth_note: 'أقل نقطة في المقطع ({0})، تحقق',
+ c_ch: 'المحطة', c_gl: 'منسوب الأرض', c_il: 'منسوب القاع', c_depth: 'العمق',
+ sm_total: 'المسارات', sm_studied: 'مسارات تمت دراستها', sm_missing: 'مسارات ينقصها بيانات', sm_worst: 'أسوأ هبوط (حذر)', sm_over: 'عناصر فوق الحد', sm_notchk: 'عناصر لم تُفحص',
+ sm_none: 'لا يوجد', drives: 'المسارات', add: 'إضافة مسار', dupd: 'نسخ المسار', deld: 'حذف المسار', del_drive_q: 'حذف المسار "{0}"؟',
+ sort: 'الترتيب', sort_in: 'كما أُدخلت', sort_s: 'الهبوط الحذر، الأعلى أولاً', f_status: 'الحالة',
+ st_all: 'الكل', st_missing: 'بيانات ناقصة', st_over: 'عناصر فوق الحد', st_vshallow: 'ضحل جداً', st_notchecked: 'عناصر لم تُفحص', st_shallow: 'ضحل', st_check: 'محسوب، تحقق', st_ok: 'محسوب',
+ st_no_depth: 'العمق ناقص', st_no_dia: 'القطر ناقص', st_needs: 'يحتاج مدخلات',
+ no_drives: 'لا توجد مسارات بعد. اختر مشروعاً أو مناقصة، أو ارفع ملفاً، أو أضف مساراً يدوياً.', no_shown: 'لا يوجد مسار يطابق التصفية.',
+ t_code: 'الرمز', t_dn: 'DN (مم)', t_cut: 'قطر القطع (م)', t_depth: 'العمق (م)', t_ground: 'التربة', t_K: 'K', t_vle: 'فقد الحجم المتوقع %', t_vlc: 'فقد الحجم الحذر %', t_se: 'Smax المتوقع (مم)', t_sc: 'Smax الحذر (مم)', t_w: 'نصف عرض الحوض 3i (م)', t_sl: 'أقصى ميل', t_status: 'الحالة',
+ p_summary: 'الملخص', p_sum_note: 'سطر واحد لكل مسار. الحساب الكامل لكل مسار يبدأ من الصفحة التالية.', p_status: 'الحالة', d_title: 'المسار', d_inputs: 'المدخلات', f_code: 'رمز المسار', f_dn: 'مقاس الأنبوب DN (القطر الداخلي، مم)', f_dn_o: 'DN آخر (مم)', other: 'آخر…', f_cut: 'قطر القطع D (م)', f_dp: 'القطر الخارجي للأنبوب (مم)، اختياري',
+ f_mode: 'العمق معطى إلى', m_axis: 'عمق المحور (إلى مركز الأنبوب)', m_invert: 'عمق القاع (إلى أسفل الأنبوب)', f_depth: 'العمق (م تحت سطح الأرض)', f_ground: 'التربة', f_K: 'معامل عرض الحوض K', f_vle: 'فقد الحجم المتوقع (%)', f_vlc: 'فقد الحجم الحذر (%)',
+ f_gw: 'منسوب المياه (م تحت سطح الأرض)', f_clay: 'التربة تتصرف كطين (للعناصر تحت سطح الأرض)',
+ g_sand: 'رمل', g_loose: 'رمل سائب', g_gatch: 'جاتش', g_clay: 'طين', g_rock: 'صخر',
+ tag_assumed: 'مفترض، تحقق', tag_check: 'تحقق', tag_typed: 'كتبتها أنت', use_default: 'استخدام الافتراضي', pub_range: 'المدى المنشور لهذه التربة: من {0} إلى {1}', k_out: 'خارج المدى لهذه التربة (من {0} إلى {1}): تحقق',
+ cut_src: 'المصدر: {0} {1}، {2}', cut_assumed: '1.25 × DN، مفترض', cut_pick: 'اختر مقاس الأنبوب أولاً',
+ kind_od: 'القطر الخارجي', kind_rockhead: 'رأس قطع الصخر', kind_mixed: 'رأس قطع مختلط', kind_cut: 'القطع',
+ depth_derived: 'عمق المحور z0 = {0} م، الغطاء C = {1} م، C/D = {2}', depth_from: 'العمق مقروء من المصدر على أنه عمق القاع: تحقق', gw_src: 'المصدر: {0}', gw_deep_h: 'لم يُصادف في الجسّات',
+ ground_from: 'من ملف المصدر: تحقق', ground_ass: 'مفترض، تحقق',
+ from_src: 'من المصدر', len: 'الطول (م)', st_src: 'الحالة في المصدر',
+ r_title: 'النتائج', r_inputs_needed: 'بعض المدخلات ناقصة أو غير ممكنة، لذلك لا تظهر نتائج:',
+ err_missing: '{0} ناقص', err_not_number: '{0} ليس رقماً', err_too_small: '{0} يجب أن يكون أكبر من 0', err_too_big: '{0} كبير جداً', err_dn_ge_d: 'مقاس الأنبوب DN يجب أن يكون أصغر من قطر القطع', err_no_cover: 'العمق صغير جداً: أعلى الأنبوب عند سطح الأرض أو فوقه',
+ ef_D: 'قطر القطع', ef_DN: 'مقاس الأنبوب DN', ef_depth: 'العمق', ef_depthMode: 'نوع العمق', ef_K: 'K', ef_VLe: 'فقد الحجم (المتوقع)', ef_VLc: 'فقد الحجم (الحذر)', ef_gw: 'منسوب المياه', ef_Dp: 'القطر الخارجي للأنبوب', ef_y1: 'الإزاحة', ef_width: 'العرض', ef_z: 'العمق', ef_allowS: 'الهبوط المسموح', ef_slopeN: 'الميل المسموح',
+ expected: 'متوقع', careful: 'حذر',
+ k_smax: 'أقصى هبوط Smax', k_w: 'نصف عرض الحوض 3i', k_w_same: 'نفسه للمتوقع والحذر', k_slope: 'أقصى ميل', k_tens: 'أقصى انفعال شد',
+ facts: 'عمق المحور z0 = {0} م · الغطاء C = {1} م · C/D = {2} · i = {3} م · Vs (متوقع) = {4} لتر للمتر',
+ w_very_shallow: 'ضحل جداً (C/D = {0}): الطريقة غير موثوقة هنا. يوجد خطر انتفاخ أو انهيار؛ اطلب دراسة متخصصة.', w_shallow: 'ضحل (C/D = {0}): اعتبر الأرقام إرشادية فقط.',
+ w_gw_unknown: 'تحقق: منسوب المياه غير معروف.', w_gw_deep: 'لم تُصادف المياه في الجسّات. تحقق في الموقع.', w_gw_above: 'المياه ({0} م تحت سطح الأرض) أعلى من قاع الأنبوب. الضغط عند المحور {1} م ({2} كيلوباسكال)، وعند أعلى الأنبوب {3} م ({4} كيلوباسكال). يلزم دعم الوجه المغلق بالملاط، ويوجد خطر فقد الرمل عند الآبار.',
+ w_cut_assumed: 'قطر القطع مفترض من مقاس الأنبوب: تحقق.', w_depth_tender: 'العمق مقروء من المصدر ومعتبر عمق القاع: تحقق.',
+ w_not_included: 'غير مشمول: هبوط نزح المياه أو الانضمام، وهبوط حفر الآبار.',
+ chart_title: 'مقطع عرضي عبر المسار', chart_scale: 'منحنيات الهبوط مرسومة مكبّرة ×{0}. النفق والأعماق والإزاحات بمقياس حقيقي.',
+ lg_ground: 'الأرض قبل الحفر', lg_exp: 'الأرض بعد الهبوط، متوقع', lg_care: 'الأرض بعد الهبوط، حذر', lg_water: 'منسوب المياه', lg_ok: 'عنصر ضمن الحدود', lg_over: 'عنصر فوق الحد', lg_zone: 'عنصر داخل منطقة النفق', lg_nc: 'عنصر لم يُفحص',
+ hover_hint: 'حرّك المؤشر فوق الرسم، أو ركّز عليه واستخدم الأسهم، لقراءة الهبوط عند إزاحة معينة.', hover_read: 'عند الإزاحة y = {0} م ({1} i): متوقع {2} مم، حذر {3} مم',
+ chart_axis: 'المحور z0 = {0} م', chart_water: 'المياه {0} م',
+ s_table: 'الهبوط عبر الحوض', s_off: 'الإزاحة', s_y: 'y (م)',
+ overcut: 'مرشد الحفر الزائد', overcut_txt: 'لو أُغلقت الفجوة بين الأنبوب والقطع بالكامل دون تزييت أو حقن، فسيكون فقد الحجم {0} %. قيمتك المتوقعة {1} % والحذرة {2} %.', overcut_err: 'مرشد الحفر الزائد غير معروض: {0}',
+ a_title: 'المباني والخدمات قرب هذا المسار', a_add: 'إضافة مبنى أو خدمة', a_del: 'حذف', a_empty: 'لم تُدخل مبانٍ أو خدمات، لذلك لم يُفحص شيء.',
+ a_name: 'الاسم', a_type: 'النوع', ty_building: 'مبنى', ty_utility: 'خدمة', ty_road: 'طريق', a_y1: 'أقرب إزاحة عن خط المحور (م، سالب = يسار)', a_w: 'العرض (م)', a_z: 'عمق الأساس أو الأنبوب تحت سطح الأرض (م، 0 = السطح)', a_s: 'الهبوط المسموح (مم)', a_n: 'الميل المسموح 1/n، قيمة n =',
+ a_default: 'عنصر {0}', a_from: 'من المصدر: {0}', a_note: 'ملاحظة: {0}',
+ a_case: 'الحالة', a_set: 'الهبوط (مم)', a_slope: 'الميل', a_tilt: 'الانحراف', a_tens: 'انفعال الشد (%)', a_rank: 'رانكن', a_res: 'النتيجة', a_maxvl: 'أعلى فقد حجم مسموح (%)',
+ res_ok: 'مقبول', res_over: 'فوق الحد', a_zone: 'داخل منطقة النفق (عند أعلى الأنبوب أو أسفل منه): لا تُعطى قيمة.', a_missing: 'لم يُفحص: {0} ناقص.', a_missing_depth: 'العمق', a_missing_offset: 'الإزاحة', a_invalid: 'لم يُفحص: {0}.', a_blocked: 'لم يُفحص حتى تكتمل مدخلات المسار.',
+ rk1: 'مهمل', rk2: 'طفيف', rk3: 'متوسط', rk4: 'عالٍ', rk_cat: 'الفئة {0}: {1}', no_limit: 'لم يُبلغ حد', tilt_na: 'لا ينطبق (العرض 0)',
+ how: 'طريقة الحساب', how_sub: 'المعادلات بأرقام هذا المسار. مسار واحد فقط: المسارات المتوازية لا تُجمع.',
+ h1: 'مساحة الحفر: A = π·D²/4', h2: 'الحجم المفقود لكل متر: Vs = VL/100 · A', h3: 'عمق المحور: z0 = {0}', h3_axis: 'العمق معطى للمحور', h3_inv: 'عمق القاع − DN/2', h3b: 'الغطاء: C = z0 − D/2', h4: 'عرض الحوض: i = K · z0', h5: 'أقصى هبوط: Smax = Vs / (√(2π) · i)', h6: 'الهبوط عند الإزاحة y: S(y) = Smax · exp(−y² / 2i²)',
+ h7: 'الميل: S(y) · |y| / i²، وأكبره عند y = i: Smax / i · e^−0.5', h8: 'نصف عرض الحوض: 3i', h9: 'الانفعال الأفقي: ε(y) = S(y)/z0 · (1 − y²/i²)، الضغط موجب، وأكبر شد 2·Smax/z0 · e^−1.5 عند y = √3·i',
+ h10: 'عند عمق z تحت سطح الأرض (أنبوب مدفون أو أساس): الرمل i = K·(z0 − z)؛ الطين i = K·z0·(0.35 + 0.65·(1 − z/z0)) (حسب Mair وآخرين 1993). يستخدم Smax نفس Vs. ويستخدم الانفعال (z0 − z).',
+ h11: 'فحص النطاق لمبنى أو خدمة: أكبر هبوط على طوله، أكبر ميل (عند طرفيه أو عند ±i)، الفرق بين طرفيه، الانحراف = الفرق / العرض، أكبر شد (عند طرفيه أو عند ±√3·i).',
+ h12: 'فئة رانكن (1988) حسب الأسوأ من الميل والهبوط: 1 مهمل (أقل من 1/500 وأقل من 10 مم)، 2 طفيف (1/500 إلى 1/200، 10 إلى 50 مم)، 3 متوسط (1/200 إلى 1/50، 50 إلى 75 مم)، 4 عالٍ (أكثر من 1/50 أو أكثر من 75 مم).',
+ h13: 'أعلى فقد حجم مسموح: النتائج تزداد بنفس نسبة VL، لذا VL(الأعلى) = VL × الأصغر من (الهبوط المسموح / الهبوط) و(الميل المسموح / الميل).',
+ h14: 'مرشد الحفر الزائد: VL(الفجوة) = (D² − Dp²) / D² × 100 %، إذا أُغلقت الفجوة بالكامل.',
+ sources: 'المراجع', src1: 'Peck, R.B. (1969) Deep excavations and tunnelling in soft ground.', src2: 'O\'Reilly, M.P. and New, B.M. (1982) Settlements above tunnels in the United Kingdom.', src3: 'Mair, R.J., Taylor, R.N. and Bracegirdle, A. (1993) Subsurface settlement profiles above tunnels in clays.', src4: 'Rankin, W.J. (1988) Ground movements resulting from urban tunnelling.',
+ assumptions: 'الافتراضات وما لا يشمله الحساب', as1: 'يتبع الهبوط منحنى طبيعياً (حوض غاوسي) من فقد حجم تختاره أنت؛ والفقد الفعلي يعتمد على الماكينة والتحكم بالوجه والتزييت والتربة.', as2: 'فقد الحجم المتوقع والحذر وK وقطر القطع التي تحمل وسم تحقق قيم مفترضة.',
+ as3: 'هبوط نزح المياه أو الانضمام وهبوط حفر الآبار غير مشمولة.', as4: 'مسار واحد في كل مرة. المسارات المتوازية أو المتقاطعة لا تُجمع.', as5: 'العمق المقروء من مصدر يُعتبر عمق القاع ويجب التحقق منه.',
+ print: 'طباعة التقرير', p_sel: 'المسار المحدد', p_all: 'كل المسارات', p_which: 'طباعة', p_inputs: 'المدخلات', p_date: 'التاريخ', p_calc: 'الحساب', p_final: 'للتحقق والتخطيط. الاعتماد الهندسي يبقى لمهندس مؤهل.', p_none: 'لا يوجد مسار للطباعة.'
+}
+};
+let lang = 'en';
+const t = (k, ...a) => { let s = (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k; a.forEach((v, i) => { s = s.split('{' + i + '}').join(v); }); return s; };
+
+/* language and theme follow the page that holds this app; else the saved choice */
+function parentDocs() { const out = []; try { if (window.parent !== window) out.push(window.parent.document); } catch (e) {} try { if (window.top !== window && window.top !== window.parent) out.push(window.top.document); } catch (e) {} return out; }
+function detectLang() {
+  for (const d of parentDocs()) { const l = d.documentElement.lang || ''; if (l) return l.toLowerCase().startsWith('ar') ? 'ar' : 'en'; }
+  try { const l = localStorage.getItem('lang'); if (l === 'ar' || l === 'en') return l; } catch (e) {}
+  return 'en';
+}
+function detectTheme() {
+  for (const d of parentDocs()) { const th = d.documentElement.dataset.theme; if (th) return th === 'dark' ? 'dark' : 'light'; }
+  try { return localStorage.getItem('mtms-theme') === 'dark' ? 'dark' : 'light'; } catch (e) { return 'light'; }
+}
+function applyLangTheme() {
+  document.documentElement.dataset.theme = detectTheme();
+  const l = detectLang(); const changed = l !== lang; lang = l;
+  document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  return changed;
+}
+
+/* ================= saved data ================= */
+const KEY = 'mtms.set.v1';
+let store = null, badStore = false, saveFailed = false;
+const newAsset = (n, o = {}) => ({ id: uid(), name: t('a_default', n), type: 'building', y1: null, width: 0, z: 0, allowS: 10, slopeN: 500, src: null, note: null, ...o });
+function newDrive(o = {}) {
+  const g = E.GROUND.sand;
+  return { id: uid(), code: '', dn: null, dnOther: false, cut: null, cutUser: false, depthMode: 'axis', depth: null, depthFromTender: false, depthNote: null,
+    ground: 'sand', groundTag: 'user', groundNote: null, K: g.K, kUser: false, vlE: g.vlExp, vlEUser: false, vlC: g.vlCare, vlCUser: false, cohesive: false,
+    gw: null, gwSource: null, gwDeep: false, dp: null, length: null, from: null, to: null, align: null, srcStatus: null, source: null, assets: [], ...o };
+}
+const newCalc = name => ({ id: uid(), name, sourceTitle: null, drives: [], sel: null });
+const clean = (v, max = 400) => (v == null ? null : String(v).slice(0, max));
+function sanitizeAsset(a) {
+  a = a && typeof a === 'object' ? a : {};
+  return { id: clean(a.id, 20) || uid(), name: clean(a.name, 120) || '', type: ['building', 'utility', 'road'].includes(a.type) ? a.type : 'building', y1: E.num(a.y1), width: E.num(a.width), z: E.num(a.z),
+    allowS: E.num(a.allowS), slopeN: E.num(a.slopeN), src: clean(a.src), note: clean(a.note) };
+}
+function sanitizeDrive(d) {
+  d = d && typeof d === 'object' ? d : {};
+  const r = { ...newDrive(), id: clean(d.id, 20) || uid(), code: clean(d.code, 80) || '', dn: E.num(d.dn), cut: E.num(d.cut), cutUser: !!d.cutUser,
+    depthMode: d.depthMode === 'invert' ? 'invert' : 'axis', depth: E.num(d.depth), depthFromTender: !!d.depthFromTender, depthNote: clean(d.depthNote),
+    ground: E.GROUND[d.ground] ? d.ground : 'sand', groundTag: ['ass', 'found', 'user'].includes(d.groundTag) ? d.groundTag : 'user', groundNote: clean(d.groundNote, 1500),
+    K: E.num(d.K), kUser: !!d.kUser, vlE: E.num(d.vlE), vlEUser: !!d.vlEUser, vlC: E.num(d.vlC), vlCUser: !!d.vlCUser, cohesive: !!d.cohesive,
+    gw: E.num(d.gw), gwSource: clean(d.gwSource), gwDeep: !!d.gwDeep, dp: E.num(d.dp), length: E.num(d.length), from: clean(d.from, 120), to: clean(d.to, 120), align: clean(d.align, 200), srcStatus: clean(d.srcStatus, 120), source: clean(d.source, 400),
+    assets: Array.isArray(d.assets) ? d.assets.map(sanitizeAsset) : [] };
+  r.dnOther = r.dn != null && !E.CUT[r.dn];
+  return r;
+}
+function sanitizeStore(o) {
+  const calcs = o.calcs.filter(c => c && typeof c === 'object').map(c => {
+    const drives = Array.isArray(c.drives) ? c.drives.map(sanitizeDrive) : [];
+    return { id: clean(c.id, 20) || uid(), name: clean(c.name, 120) || 'Calculation', sourceTitle: clean(c.sourceTitle, 200), drives, sel: drives.some(d => d.id === c.sel) ? c.sel : (drives[0] ? drives[0].id : null) };
+  });
+  if (!calcs.length) throw new Error('empty');
+  return { v: 1, active: calcs.some(c => c.id === o.active) ? o.active : calcs[0].id, calcs };
+}
+function loadStore() {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) {}
+  if (raw != null) {
+    try {
+      const o = JSON.parse(raw);
+      if (!o || typeof o !== 'object' || !Array.isArray(o.calcs)) throw new Error('shape');
+      return sanitizeStore(o);
+    } catch (e) {
+      badStore = true;
+      try { const old = localStorage.getItem(KEY + '.bad'); if (old != null && old !== raw) localStorage.setItem(KEY + '.bad.' + Date.now(), old); localStorage.setItem(KEY + '.bad', raw); } catch (_) {}
+    }
+  }
+  const c = newCalc(t('calc_default', 1));
+  return { v: 1, active: c.id, calcs: [c] };
+}
+let saveTimer = null;
+function save(now) {
+  clearTimeout(saveTimer);
+  const go = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); saveFailed = false; } catch (e) { saveFailed = true; } };
+  if (now) go(); else saveTimer = setTimeout(go, 250);
+}
+const calc = () => store.calcs.find(c => c.id === store.active) || store.calcs[0];
+const drive = () => { const c = calc(); return c.drives.find(d => d.id === c.sel) || null; };
+
+/* ================= evaluating a drive ================= */
+function engineInput(d, VL) {
+  const cutDef = d.dn != null ? E.cutDefault(d.dn) : null;
+  return { D: d.cut, DN: d.dn == null ? null : d.dn / 1000, depthMode: d.depthMode, depth: d.depth, K: d.K, VL, cohesive: d.cohesive, gw: d.gw, Dp: d.dp == null ? null : d.dp / 1000,
+    cutAssumed: !d.cutUser && !!cutDef && cutDef.assumed, depthFromTender: d.depthFromTender };
+}
+function evalDrive(d) {
+  const e = E.analyse(engineInput(d, d.vlE)), c = E.analyse(engineInput(d, d.vlC));
+  const errors = []; const seen = {};
+  [[e, 'e'], [c, 'c']].forEach(([r, w]) => { if (!r.ok) r.errors.forEach(x => { const f = x.field === 'VL' ? 'VL' + w : x.field; const k = f + x.code; if (!seen[k]) { seen[k] = 1; errors.push({ ...x, field: f }); } }); });
+  if (errors.length) return { ok: false, errors };
+  // the "water level unknown" check does not apply when the source says water was not met
+  let warnings = e.warnings;
+  if (d.gwDeep && d.gw == null) warnings = warnings.map(w => w.code === 'gw_unknown' ? { code: 'gw_deep', level: 'check', v: {} } : w);
+  return { ok: true, ge: e.g, gc: c.g, warnings };
+}
+function assetNeeds(a) {   // rows with no offset, and imported or utility rows with no depth, are not checked
+  if (a.y1 == null) return 'offset';
+  if (a.z == null && (a.src || a.type === 'utility')) return 'depth';
+  return null;
+}
+function assetState(a, ev) {
+  const need = assetNeeds(a);
+  if (need) return { kind: 'missing', need };
+  if (!ev.ok) return { kind: 'blocked' };
+  const x = { y1: a.y1, width: a.width, z: a.z, allowS: a.allowS, slopeN: a.slopeN };
+  const re = E.checkAsset(ev.ge, x), rc = E.checkAsset(ev.gc, x);
+  if (re.status === 'invalid') return { kind: 'invalid', errors: re.errors };
+  if (rc.status === 'invalid') return { kind: 'invalid', errors: rc.errors };
+  if (re.status === 'in tunnel zone' || rc.status === 'in tunnel zone') return { kind: 'zone' };
+  return { kind: (re.ok && rc.ok) ? 'ok' : 'over', e: re, c: rc };
+}
+function driveInfo(d) {
+  const ev = evalDrive(d);
+  const as = d.assets.map(a => assetState(a, ev));
+  const over = as.filter(s => s.kind === 'over').length, notChk = as.filter(s => ['missing', 'zone', 'invalid'].includes(s.kind)).length;
+  let key, text, cls;
+  if (!ev.ok) {
+    key = 'missing'; cls = 'bad';
+    const f = ev.errors.map(x => x.field);
+    text = ev.errors.some(x => x.field === 'depth' && x.code === 'missing') ? t('st_no_depth') : (f.includes('D') || f.includes('DN')) ? t('st_no_dia') : t('st_needs');
+  } else if (over) { key = 'over'; cls = 'bad'; text = t('st_over') + ' (' + over + ')'; }
+  else if (ev.warnings.some(w => w.code === 'very_shallow')) { key = 'vshallow'; cls = 'bad'; text = t('st_vshallow'); }
+  else if (notChk) { key = 'notchecked'; cls = 'warn'; text = t('st_notchecked') + ' (' + notChk + ')'; }
+  else if (ev.warnings.some(w => w.code === 'shallow')) { key = 'shallow'; cls = 'warn'; text = t('st_shallow'); }
+  else if (!d.kUser || !d.vlEUser || !d.vlCUser || d.groundTag !== 'user' || d.depthFromTender) { key = 'check'; cls = 'check'; text = t('st_check'); }
+  else { key = 'ok'; cls = 'ok'; text = t('st_ok'); }
+  return { ev, as, over, notChk, key, text, cls };
+}
+
+/* ================= screen state ================= */
+const ui = { sources: null, srcQ: '', srcSel: '', busy: false, msg: null, review: null, fText: '', fStatus: '', sort: 'entered', which: 'sel', infos: [] };
+let chartMeta = null;
+const tag = (cls, text) => `<span class="ds-tag ${cls}">${esc(text)}</span>`;
+const msgBox = (cls, html) => `<div class="msg ${cls}" role="${cls === 'bad' ? 'alert' : 'status'}"><span>${html}</span></div>`;
+const gName = k => t('g_' + k);
+const errText = (e) => {
+  const label = t('ef_' + e.field);
+  if (e.code === 'dn_ge_d') return t('err_dn_ge_d');
+  if (e.code === 'no_cover') return t('err_no_cover');
+  return t('err_' + e.code, label);
+};
+
+/* ================= warnings, KPIs, tables ================= */
+function warnHTML(w) {
+  const v = w.v || {}; let txt;
+  switch (w.code) {
+    case 'very_shallow': txt = t('w_very_shallow', fx(v.cd, 2)); break;
+    case 'shallow': txt = t('w_shallow', fx(v.cd, 2)); break;
+    case 'gw_unknown': txt = t('w_gw_unknown'); break;
+    case 'gw_deep': txt = t('w_gw_deep'); break;
+    case 'gw_above_invert': txt = t('w_gw_above', fx(v.gw, 2), fx(v.headAxis, 2), fx(v.kPaAxis, 0), fx(v.headCrown, 2), fx(v.kPaCrown, 0)); break;
+    case 'cut_assumed': txt = t('w_cut_assumed'); break;
+    case 'depth_tender': txt = t('w_depth_tender'); break;
+    default: txt = t('w_not_included');
+  }
+  return msgBox(w.level, esc(txt));
+}
+function kpiHTML(ev) {
+  const e = ev.ge, c = ev.gc;
+  const card = (label, a, b, note) => `<div class="ds-kpi"><span>${esc(label)}</span><strong>${L(a)}<em>${esc(t('expected'))}</em></strong>${b == null ? '' : `<strong class="k2">${L(b)}<em>${esc(t('careful'))}</em></strong>`}${note ? `<small>${esc(note)}</small>` : ''}</div>`;
+  return `<div class="kpis">` +
+    card(t('k_smax'), fmtMM(e.Smax) + ' mm', fmtMM(c.Smax) + ' mm') +
+    card(t('k_w'), fx(e.halfWidth, 2) + ' m', null, t('k_w_same')) +
+    card(t('k_slope'), fmtSlope(e.slopeMax), fmtSlope(c.slopeMax)) +
+    card(t('k_tens'), fmtStrain(e.tensionMax) + ' %', fmtStrain(c.tensionMax) + ' %') + `</div>` +
+    `<p class="hint" style="margin-top:8px">${esc(t('facts', fx(e.z0, 2), fx(e.C, 2), fx(e.cd, 2), fx(e.i, 2), fx(e.Vs * 1000, 1)))}</p>`;
+}
+function sTableHTML(ev) {
+  const e = ev.ge, c = ev.gc;
+  const rows = [0, 0.5, 1, 1.5, 2, 2.5, 3].map(k => { const y = k * e.i; return `<tr><td class="num">${L(k === 0 ? '0' : k + ' i')}</td><td class="num">${L(fx(y, 2))}</td><td class="num">${L(fmtMM(E.S(e, y)))}</td><td class="num">${L(fmtMM(E.S(c, y)))}</td></tr>`; }).join('');
+  return `<h3>${esc(t('s_table'))}</h3><div class="ds-table-wrap"><table class="ds-table" style="min-width:380px"><thead><tr><th>${esc(t('s_off'))}</th><th>${esc(t('s_y'))}</th><th>${esc(t('expected'))} (mm)</th><th>${esc(t('careful'))} (mm)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function overcutHTML(d) {
+  if (d.dp == null || d.cut == null) return '';
+  const r = E.overcut(d.cut, d.dp / 1000);
+  if (!r.ok) return `<h3>${esc(t('overcut'))}</h3>` + msgBox('warn', esc(t('overcut_err', r.code === 'dp_ge_d' ? t('err_dn_ge_d').replace('DN', 'Dp') : t('err_missing', t('ef_Dp')))));
+  return `<h3>${esc(t('overcut'))}</h3>` + msgBox('info', esc(t('overcut_txt', fx(r.VLgap, 1), fx(d.vlE, 2), fx(d.vlC, 2))));
+}
+const rkTag = r => { const cls = ['', 'ok', 'info', 'warn', 'bad'][r]; return tag(cls, t('rk_cat', r, t('rk' + r))); };
+function assetRows(label, r) {
+  return `<tr><td>${esc(label)}</td><td class="num">${L(fmtMM(r.S))}</td><td class="num">${L(fmtSlope(r.slope))}</td><td class="num">${r.tilt == null ? esc(t('tilt_na')) : L(fmtSlope(r.tilt))}</td><td class="num">${L(fmtStrain(r.tension))}</td><td>${rkTag(r.rankin)}</td><td>${r.ok ? tag('ok', t('res_ok')) : tag('bad', t('res_over'))}</td><td class="num">${r.maxVL == null ? esc(t('no_limit')) : L(fmtVL(r.maxVL))}</td></tr>`;
+}
+const assetHead = () => `<thead><tr><th>${esc(t('a_case'))}</th><th>${esc(t('a_set'))}</th><th>${esc(t('a_slope'))}</th><th>${esc(t('a_tilt'))}</th><th>${esc(t('a_tens'))}</th><th>${esc(t('a_rank'))}</th><th>${esc(t('a_res'))}</th><th>${esc(t('a_maxvl'))}</th></tr></thead>`;
+function assetResHTML(st) {
+  switch (st.kind) {
+    case 'missing': return msgBox('warn', esc(t('a_missing', t('a_missing_' + st.need))));
+    case 'blocked': return msgBox('info', esc(t('a_blocked')));
+    case 'zone': return msgBox('warn', esc(t('a_zone')));
+    case 'invalid': return msgBox('bad', esc(t('a_invalid', st.errors.map(errText).join('; '))));
+    default: return `<div class="ds-table-wrap"><table class="ds-table" style="min-width:640px">${assetHead()}<tbody>${assetRows(t('expected'), st.e)}${assetRows(t('careful'), st.c)}</tbody></table></div>`;
+  }
+}
+
+/* ================= chart ================= */
+const stateColor = k => k === 'ok' ? 'var(--ok)' : k === 'over' ? 'var(--bad)' : k === 'zone' ? 'var(--warn)' : 'var(--muted)';
+function chartHTML(d, info, interactive) {
+  const ev = info.ev, g = ev.gc, ge = ev.ge;
+  const W = 760, H = 440, PL = 20, PR = 20, top = 74, bot = 26;
+  const i = g.i, z0 = g.z0, D = g.D, dmax = z0 + D / 2;
+  let xmax = 3.6 * i;
+  d.assets.forEach(a => { if (a.y1 != null) { const ext = Math.max(Math.abs(a.y1), Math.abs(E.farEdge(a.y1, a.width || 0))); xmax = Math.max(xmax, Math.min(6 * i, ext * 1.1)); } });
+  const sx = Math.min((W - PL - PR) / (2 * xmax), (H - top - bot) / (dmax * 1.04));
+  const cx = W / 2, gy = top, cy = gy + z0 * sx;
+  const ex = E.niceScale(60 / (g.Smax * sx));
+  const X = y => cx + y * sx, Y = s => gy + s * ex * sx;
+  const pts = G => { const a = []; for (let k = 0; k <= 80; k++) { const y = -xmax + 2 * xmax * k / 80; a.push(fx(X(y), 1) + ',' + fx(Y(E.S(G, y)), 1)); } return a.join(' '); };
+  let s = `<rect x="${PL}" y="${gy}" width="${W - PL - PR}" height="${H - bot - gy}" style="fill:var(--surface-2)"/>`;
+  // offset marks: 0, ±i, ±3i
+  [-3, -1, 0, 1, 3].forEach(k => {
+    const x = X(k * i);
+    s += `<line x1="${fx(x, 1)}" y1="${gy - 14}" x2="${fx(x, 1)}" y2="${gy}" style="stroke:var(--text-2)" stroke-width="1.5"/>`;
+    if (k !== 0) s += `<line x1="${fx(x, 1)}" y1="${gy}" x2="${fx(x, 1)}" y2="${H - bot}" style="stroke:var(--line)" stroke-dasharray="3 4"/>`;
+    s += `<text x="${fx(x, 1)}" y="${gy - 36}" text-anchor="middle" style="font-weight:700">${k === 0 ? '0' : (k < 0 ? '−' : '') + (Math.abs(k) === 1 ? 'i' : '3i')}</text><text class="t2" x="${fx(x, 1)}" y="${gy - 50}" text-anchor="middle">${fx(k * i, 2)} m</text>`;
+  });
+  s += `<line x1="${PL}" y1="${gy}" x2="${W - PR}" y2="${gy}" style="stroke:var(--muted)" stroke-dasharray="6 4" stroke-width="1.5"/>`;
+  s += `<polyline points="${pts(ge)}" fill="none" style="stroke:var(--accent)" stroke-width="2.5"/><polyline points="${pts(g)}" fill="none" style="stroke:var(--bad)" stroke-width="2.5" stroke-dasharray="7 3"/>`;
+  // water level
+  if (d.gw != null) { const yw = gy + Math.min(d.gw, dmax * 1.04) * sx; s += `<line x1="${PL}" y1="${fx(yw, 1)}" x2="${W - PR}" y2="${fx(yw, 1)}" style="stroke:var(--info)" stroke-width="1.8" stroke-dasharray="2 4"/><text x="${W - PR - 4}" y="${fx(yw - 4, 1)}" text-anchor="end" style="fill:var(--info);font-weight:700">${esc(t('chart_water', fx(d.gw, 2)))}</text>`; }
+  // tunnel to true scale, axis depth
+  s += `<line x1="${fx(cx, 1)}" y1="${gy}" x2="${fx(cx, 1)}" y2="${fx(cy, 1)}" style="stroke:var(--muted)" stroke-dasharray="4 3"/><circle cx="${fx(cx, 1)}" cy="${fx(cy, 1)}" r="${fx(D / 2 * sx, 1)}" style="fill:var(--surface);stroke:var(--text-strong)" stroke-width="2"/>`;
+  s += `<text x="${fx(cx + 6, 1)}" y="${fx(gy + z0 * sx / 2, 1)}">${esc(t('chart_axis', fx(z0, 2)))}</text>`;
+  // assets
+  d.assets.forEach((a, k) => {
+    const st = info.as[k]; if (a.y1 == null) return;
+    const x1 = Math.max(PL, Math.min(W - PR, X(a.y1))), x2 = Math.max(PL, Math.min(W - PR, X(E.farEdge(a.y1, a.width || 0)))), col = stateColor(st.kind);
+    const z = a.z == null ? 0 : a.z; let yy = gy + z * sx; const wpx = Math.max(Math.abs(x2 - x1), 0);
+    let shape;
+    if (z === 0 && a.type !== 'utility') shape = wpx > 2 ? `<rect x="${fx(Math.min(x1, x2), 1)}" y="${gy - 14}" width="${fx(wpx, 1)}" height="14" style="fill:${col};fill-opacity:.35;stroke:${col}" stroke-width="2"/>` : `<path d="M${fx(x1, 1)} ${gy - 14}l6 14h-12z" style="fill:${col}"/>`;
+    else shape = wpx > 2 ? `<line x1="${fx(Math.min(x1, x2), 1)}" y1="${fx(yy, 1)}" x2="${fx(Math.max(x1, x2), 1)}" y2="${fx(yy, 1)}" style="stroke:${col}" stroke-width="6" stroke-linecap="round"/>` : `<circle cx="${fx(x1, 1)}" cy="${fx(yy, 1)}" r="5" style="fill:${col}"/>`;
+    const word = st.kind === 'ok' ? t('res_ok') : st.kind === 'over' ? t('res_over') : st.kind === 'zone' ? '!' : '?';
+    const ty = (z === 0 && a.type !== 'utility') ? gy - 18 : yy - 9;
+    s += shape + `<text x="${fx(Math.min(x1, x2), 1)}" y="${fx(ty, 1)}" style="fill:${col};font-weight:700">${esc((a.name || '').slice(0, 24))} · ${esc(word)}</text>`;
+  });
+  if (interactive) s += `<line id="hvl" x1="0" y1="${gy - 8}" x2="0" y2="${H - bot}" style="stroke:var(--text-strong)" stroke-width="1" visibility="hidden"/><circle id="hvE" r="4.5" style="fill:var(--accent)" visibility="hidden"/><circle id="hvC" r="4.5" style="fill:var(--bad)" visibility="hidden"/><rect id="hit" x="${PL}" y="0" width="${W - PL - PR}" height="${H}" fill="transparent"/>`;
+  s += `<text class="t2" x="${PL + 4}" y="${H - 8}">×${ex}</text>`;
+  if (interactive) chartMeta = { cx, sx, gy, ex, xmax, i, ge, g, W, y: null };
+  const legend = `<div class="legend"><span><i style="border-color:var(--muted)" class="d"></i>${esc(t('lg_ground'))}</span><span><i style="border-color:var(--accent)"></i>${esc(t('lg_exp'))}</span><span><i style="border-color:var(--bad)" class="d"></i>${esc(t('lg_care'))}</span>${d.gw != null ? `<span><i style="border-color:var(--info)" class="d"></i>${esc(t('lg_water'))}</span>` : ''}<span><i style="border-color:var(--ok)"></i>${esc(t('lg_ok'))}</span><span><i style="border-color:var(--bad)"></i>${esc(t('lg_over'))}</span><span><i style="border-color:var(--warn)"></i>${esc(t('lg_zone'))}</span><span><i style="border-color:var(--muted)"></i>${esc(t('lg_nc'))}</span></div>`;
+  return `<h3>${esc(t('chart_title'))}</h3><p class="hint">${esc(t('chart_scale', ex))}</p><div class="chart-box"><svg class="chart" id="${interactive ? 'chartSvg' : ''}" viewBox="0 0 ${W} ${H}" ${interactive ? 'tabindex="0"' : ''} role="img" aria-label="${esc(t('chart_title'))}">${s}</svg></div>${legend}${interactive ? `<p class="hint" id="readout" aria-live="polite">${esc(t('hover_hint'))}</p>` : ''}`;
+}
+function hoverAt(y) {
+  const m = chartMeta; if (!m) return;
+  y = Math.max(-m.xmax, Math.min(m.xmax, y)); m.y = y;
+  const x = m.cx + y * m.sx, ye = m.gy + E.S(m.ge, y) * m.ex * m.sx, yc = m.gy + E.S(m.g, y) * m.ex * m.sx;
+  const set = (id, a) => { const el = $(id); if (!el) return; Object.keys(a).forEach(k => el.setAttribute(k, a[k])); el.setAttribute('visibility', 'visible'); };
+  set('hvl', { x1: x, x2: x }); set('hvE', { cx: x, cy: ye }); set('hvC', { cx: x, cy: yc });
+  const r = $('readout'); if (r) r.innerHTML = esc(t('hover_read', '‎' + fx(y, 2), '‎' + fx(y / m.i, 2), '‎' + fmtMM(E.S(m.ge, y)), '‎' + fmtMM(E.S(m.g, y))));
+}
+
+/* ================= results, assets, how ================= */
+function resultsBody(d, info, interactive) {
+  const ev = info.ev;
+  if (!ev.ok) return msgBox('bad', esc(t('r_inputs_needed')) + '<ul>' + ev.errors.map(e => `<li>${esc(errText(e))}</li>`).join('') + '</ul>');
+  return `<div class="msgs">${ev.warnings.map(warnHTML).join('')}</div>` + `<div style="height:12px"></div>` + kpiHTML(ev) + chartHTML(d, info, interactive) + sTableHTML(ev) + overcutHTML(d);
+}
+function assetsPrintTable(d, info) {
+  if (!d.assets.length) return `<p>${esc(t('a_empty'))}</p>`;
+  return d.assets.map((a, k) => `<h3>${esc(a.name || '')} <span class="hint" style="display:inline">(${esc(t('ty_' + a.type))}, ${esc(t('ef_y1'))} ${L(fx(a.y1, 2))} m, ${esc(t('ef_width'))} ${L(fx(a.width, 2))} m, ${esc(t('ef_z'))} ${L(fx(a.z, 2))} m)</span></h3>` + assetResHTML(info.as[k])).join('');
+}
+function howHTML(d, info) {
+  const ev = info.ev; let steps = [];
+  const code = s => `<code>${esc(s)}</code>`;
+  if (ev.ok) {
+    const e = ev.ge, c = ev.gc, DN = d.dn;
+    const sq = Math.sqrt(2 * Math.PI);
+    steps = [
+      `${esc(t('h1'))}<br>${code(`A = π · ${fx(e.D, 3)}² / 4 = ${fx(e.A, 4)} m²`)}`,
+      `${esc(t('h2'))}<br>${code(`Vs = ${fx(d.vlE, 2)}/100 · ${fx(e.A, 4)} = ${fx(e.Vs, 5)} m³/m (${esc(t('expected'))})`)}<br>${code(`Vs = ${fx(d.vlC, 2)}/100 · ${fx(c.A, 4)} = ${fx(c.Vs, 5)} m³/m (${esc(t('careful'))})`)}`,
+      `${esc(t('h3', d.depthMode === 'invert' ? t('h3_inv') : t('h3_axis')))}<br>${code(d.depthMode === 'invert' ? `z0 = ${fx(d.depth, 2)} − ${fx(DN / 1000, 3)}/2 = ${fx(e.z0, 3)} m` : `z0 = ${fx(e.z0, 3)} m`)}`,
+      `${esc(t('h3b'))}<br>${code(`C = ${fx(e.z0, 3)} − ${fx(e.D, 3)}/2 = ${fx(e.C, 3)} m, C/D = ${fx(e.cd, 2)}`)}`,
+      `${esc(t('h4'))}<br>${code(`i = ${fx(e.K, 3)} · ${fx(e.z0, 3)} = ${fx(e.i, 3)} m`)}`,
+      `${esc(t('h5'))}<br>${code(`Smax = ${fx(e.Vs, 5)} / (${fx(sq, 4)} · ${fx(e.i, 3)}) = ${fx(e.Smax * 1000, 2)} mm (${esc(t('expected'))})`)}<br>${code(`Smax = ${fx(c.Vs, 5)} / (${fx(sq, 4)} · ${fx(c.i, 3)}) = ${fx(c.Smax * 1000, 2)} mm (${esc(t('careful'))})`)}`,
+      `${esc(t('h6'))}`,
+      `${esc(t('h7'))}<br>${code(`${fx(e.Smax * 1000, 2)} / ${fx(e.i, 3)} · e^−0.5 = ${fx(e.slopeMax, 5)} = ${fmtSlope(e.slopeMax)} (${esc(t('expected'))})`)}<br>${code(`${fx(c.Smax * 1000, 2)} / ${fx(c.i, 3)} · e^−0.5 = ${fx(c.slopeMax, 5)} = ${fmtSlope(c.slopeMax)} (${esc(t('careful'))})`)}`,
+      `${esc(t('h8'))}<br>${code(`3 · ${fx(e.i, 3)} = ${fx(e.halfWidth, 2)} m`)}`,
+      `${esc(t('h9'))}<br>${code(`2 · ${fx(e.Smax * 1000, 2)} / ${fx(e.z0, 3)} · e^−1.5 = ${fx(e.tensionMax * 100, 4)} % at y = ${fx(e.yTension, 2)} m (${esc(t('expected'))})`)}`,
+      esc(t('h10')), esc(t('h11')), esc(t('h12')), esc(t('h13')), esc(t('h14'))];
+  } else steps = [t('h1'), t('h2'), t('h3', t('h3_axis') + ' / ' + t('h3_inv')), t('h3b'), t('h4'), t('h5'), t('h6'), t('h7'), t('h8'), t('h9'), t('h10'), t('h11'), t('h12'), t('h13'), t('h14')].map(esc);
+  return `<p class="hint">${esc(t('how_sub'))}</p><ol class="how">${steps.map(x => `<li>${x}</li>`).join('')}</ol>` +
+    `<h3>${esc(t('sources'))}</h3><ul class="how"><li>${esc(t('src1'))}</li><li>${esc(t('src2'))}</li><li>${esc(t('src3'))}</li><li>${esc(t('src4'))}</li></ul>` +
+    `<h3>${esc(t('assumptions'))}</h3><ul class="how"><li>${esc(t('as1'))}</li><li>${esc(t('as2'))}</li><li>${esc(t('as3'))}</li><li>${esc(t('as4'))}</li><li>${esc(t('as5'))}</li></ul>`;
+}
+
+/* ================= drive form ================= */
+const opt = (v, label, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(label)}</option>`;
+function fieldHTML(f, label, o = {}) {
+  const num = o.type !== 'text';
+  return `<label class="ds-field" id="fw-${f}"${o.hidden ? ' hidden' : ''}><span>${esc(label)}</span><input data-s="drive" data-f="${f}" type="${num ? 'number' : 'text'}"${num ? ' step="any" inputmode="decimal"' : ''} autocomplete="off"><span class="hint" id="h-${f}"></span></label>`;
+}
+function selectHTML(f, label, options) {
+  return `<label class="ds-field"><span>${esc(label)}</span><select data-s="drive" data-f="${f}">${options}</select><span class="hint" id="h-${f}"></span></label>`;
+}
+function formHTML() {
+  const dnOpts = opt('', t('pick_ph')) + Object.keys(E.CUT).map(k => opt(k, k)).join('') + opt('other', t('other'));
+  const gOpts = Object.keys(E.GROUND).map(k => opt(k, gName(k))).join('');
+  return `<div class="row">${fieldHTML('code', t('f_code'), { type: 'text' })}${selectHTML('dnSel', t('f_dn'), dnOpts)}${fieldHTML('dn', t('f_dn_o'), { hidden: true })}${fieldHTML('cut', t('f_cut'))}${fieldHTML('dp', t('f_dp'))}</div>
+  <div class="row">${selectHTML('depthMode', t('f_mode'), opt('invert', t('m_invert')) + opt('axis', t('m_axis')))}${fieldHTML('depth', t('f_depth'))}${fieldHTML('gw', t('f_gw'))}${selectHTML('ground', t('f_ground'), gOpts)}</div>
+  <div class="row">${fieldHTML('K', t('f_K'))}${fieldHTML('vlE', t('f_vle'))}${fieldHTML('vlC', t('f_vlc'))}<label class="ds-field"><span>${esc(t('f_clay'))}</span><input data-s="drive" data-f="cohesive" type="checkbox"></label></div>`;
+}
+const resetBtn = f => ` <button type="button" class="link" data-reset="${f}">${esc(t('use_default'))}</button>`;
+function hints(d, info) {
+  const h = {}, gc = E.GROUND[d.ground], cd = d.dn != null ? E.cutDefault(d.dn) : null;
+  const cs = [];
+  if (d.cutUser) cs.push(tag('info', t('tag_typed')) + resetBtn('cut'));
+  if (cd && !cd.assumed) cs.push(esc(t('cut_src', cd.row.machine, t('kind_' + cd.row.kind), cd.row.manual)));
+  else if (cd) cs.push((d.cutUser ? '' : tag('check', t('tag_assumed')) + ' ') + esc(t('cut_assumed')));
+  else cs.push(esc(t('cut_pick')));
+  h.cut = cs.join('<br>');
+  const ks = [esc(t('pub_range', gc.Kmin, gc.Kmax))];
+  if (d.kUser) { ks.unshift(tag('info', t('tag_typed')) + resetBtn('K')); if (E.kStatus(d.ground, d.K) === 'out') ks.unshift(tag('check', t('tag_check')) + ' ' + esc(t('k_out', gc.Kmin, gc.Kmax))); }
+  else if (gc.kAssumed) ks.unshift(tag('check', t('tag_assumed')));
+  h.K = ks.join('<br>');
+  h.vlE = d.vlEUser ? tag('info', t('tag_typed')) + resetBtn('vlE') : tag('check', t('tag_assumed'));
+  h.vlC = d.vlCUser ? tag('info', t('tag_typed')) + resetBtn('vlC') : tag('check', t('tag_assumed'));
+  const ds = [];
+  if (info.ev.ok) ds.push(esc(t('depth_derived', fx(info.ev.ge.z0, 2), fx(info.ev.ge.C, 2), fx(info.ev.ge.cd, 2))));
+  if (d.depthFromTender) ds.push(tag('check', t('tag_check')) + ' ' + esc(t('depth_from')));
+  if (d.depthNote) ds.push(esc(d.depthNote));
+  if (d.source) ds.push(esc(t('gw_src', d.source)));
+  h.depth = ds.join('<br>');
+  const gs = [];
+  if (d.gwDeep && d.gw == null) gs.push(tag('check', t('tag_check')) + ' ' + esc(t('gw_deep_h')));
+  if (d.gwSource) gs.push(esc(t('gw_src', d.gwSource)));
+  h.gw = gs.join('<br>');
+  const gr = [];
+  if (d.groundTag === 'found') gr.push(tag('check', t('tag_check')) + ' ' + esc(t('ground_from')));
+  if (d.groundTag === 'ass') gr.push(tag('check', t('tag_assumed')) + ' ' + esc(t('ground_ass')));
+  if (d.groundNote) gr.push(esc(d.groundNote.slice(0, 300)));
+  h.ground = gr.join('<br>');
+  return h;
+}
+function srcInfoHTML(d) {
+  const bits = [];
+  if (d.length != null) bits.push(esc(t('len')) + ': ' + L(fx(d.length, 1)));
+  if (d.from || d.to) bits.push(L(esc(d.from || '?') + ' → ' + esc(d.to || '?')));
+  if (d.align) bits.push(esc(d.align));
+  if (d.srcStatus) bits.push(esc(t('st_src')) + ': ' + esc(d.srcStatus));
+  return bits.length ? `<p class="hint">${esc(t('from_src'))}: ${bits.join(' · ')}</p>` : '';
+}
+function fillInputs() {
+  const d = drive(); if (!d) return;
+  document.querySelectorAll('#dform [data-s=drive]').forEach(el => {
+    if (el === document.activeElement) return;
+    const f = el.dataset.f; let v;
+    if (f === 'dnSel') v = d.dnOther ? 'other' : d.dn == null ? '' : String(d.dn);
+    else if (f === 'cohesive') { el.checked = !!d.cohesive; return; }
+    else v = d[f];
+    el.value = v == null ? '' : String(v);
+  });
+  const o = $('fw-dn'); if (o) o.hidden = !d.dnOther;
+}
+function updateHints() {
+  const d = drive(); if (!d) return;
+  const info = ui.infos.find(x => x.d === d) || { ev: evalDrive(d) };
+  const h = hints(d, info.ev ? info : { ev: info.ev });
+  Object.keys(h).forEach(f => { const el = $('h-' + f); if (el) el.innerHTML = h[f]; });
+}
+
+/* ================= assets (inputs stay put; only the results are redrawn) ================= */
+function assetCardHTML(a, k) {
+  const f = (name, label, type, extra = '') => `<label class="ds-field"><span>${esc(label)}</span><input data-s="asset" data-a="${a.id}" data-f="${name}" type="${type}"${type === 'number' ? ' step="any" inputmode="decimal"' : ''} ${extra} autocomplete="off"></label>`;
+  return `<div class="asset" id="as-${a.id}"><div class="row">${f('name', t('a_name'), 'text')}
+    <label class="ds-field"><span>${esc(t('a_type'))}</span><select data-s="asset" data-a="${a.id}" data-f="type">${['building', 'utility', 'road'].map(x => opt(x, t('ty_' + x))).join('')}</select></label>
+    ${f('y1', t('a_y1'), 'number')}${f('width', t('a_w'), 'number')}${f('z', t('a_z'), 'number')}${f('allowS', t('a_s'), 'number')}${f('slopeN', t('a_n'), 'number')}
+    <button type="button" class="ds-btn ghost sm" data-delasset="${a.id}">${esc(t('a_del'))}</button></div>
+    ${a.src ? `<p class="hint">${esc(t('a_from', a.src))}${a.note ? ' · ' + esc(t('a_note', a.note)) : ''}</p>` : ''}<div id="ar-${a.id}"></div></div>`;
+}
+function fillAssets() {
+  const d = drive(); if (!d) return;
+  d.assets.forEach(a => document.querySelectorAll(`[data-s=asset][data-a="${a.id}"]`).forEach(el => { if (el === document.activeElement) return; const v = a[el.dataset.f]; el.value = v == null ? '' : String(v); }));
+}
+function refreshAssetRes() {
+  const d = drive(); if (!d) return;
+  const info = ui.infos.find(x => x.d === d); if (!info) return;
+  d.assets.forEach((a, k) => { const el = $('ar-' + a.id); if (el) el.innerHTML = assetResHTML(info.as[k]); });
+}
+
+/* ================= drives table, summary ================= */
+function computeInfos() { ui.infos = calc().drives.map(d => ({ d, ...driveInfo(d) })); }
+function summaryHTML() {
+  const inf = ui.infos; if (!inf.length) return '';
+  const studied = inf.filter(x => x.ev.ok), missing = inf.length - studied.length;
+  let worst = null; studied.forEach(x => { if (!worst || x.ev.gc.Smax > worst.ev.gc.Smax) worst = x; });
+  const over = inf.reduce((n, x) => n + x.over, 0), nc = inf.reduce((n, x) => n + x.notChk, 0);
+  const k = (a, b, c) => `<div class="ds-kpi${c ? ' warn' : ''}"><span>${esc(a)}</span><strong>${b}</strong></div>`;
+  return `<div class="kpis">${k(t('sm_total'), L(inf.length))}${k(t('sm_studied'), L(studied.length))}${k(t('sm_missing'), L(missing), missing > 0)}${k(t('sm_worst'), worst ? L(fmtMM(worst.ev.gc.Smax) + ' mm') + `<small style="display:block;font:400 var(--fs-m) var(--font);color:var(--faint)">${esc(worst.d.code || '?')}</small>` : esc(t('sm_none')))}${k(t('sm_over'), L(over), over > 0)}${k(t('sm_notchk'), L(nc))}</div>`;
+}
+function drivesListHTML() {
+  let rows = ui.infos.slice();
+  const q = ui.fText.trim().toLowerCase();
+  if (q) rows = rows.filter(x => (x.d.code + ' ' + (x.d.source || '') + ' ' + (x.d.align || '') + ' ' + x.text).toLowerCase().includes(q));
+  if (ui.fStatus) rows = rows.filter(x => x.key === ui.fStatus);
+  if (ui.sort === 'smax') rows.sort((a, b) => (b.ev.ok ? b.ev.gc.Smax : -1) - (a.ev.ok ? a.ev.gc.Smax : -1));
+  if (!ui.infos.length) return `<div class="ds-empty">${esc(t('no_drives'))}</div>`;
+  if (!rows.length) return `<div class="ds-empty">${esc(t('no_shown'))}</div>`;
+  const sel = calc().sel;
+  const body = rows.map(x => {
+    const d = x.d, ok = x.ev.ok, g = ok ? x.ev.ge : null, c = ok ? x.ev.gc : null;
+    return `<tr aria-current="${d.id === sel}"><td class="nowrap"><button type="button" class="link" data-sel="${d.id}">${esc(d.code || '?')}</button></td><td class="num">${d.dn == null ? '–' : L(d.dn)}</td><td class="num">${d.cut == null ? '–' : L(fx(d.cut, 3))}</td><td class="num">${d.depth == null ? '–' : L(fx(d.depth, 2))}${d.depthMode === 'invert' ? ' <small>' + esc(t('m_invert').split(' ')[0]) + '</small>' : ''}</td><td>${esc(gName(d.ground))}${d.groundTag !== 'user' ? ' ' + tag('check', t('tag_check')) : ''}</td><td class="num">${d.K == null ? '–' : L(d.K)}</td><td class="num">${d.vlE == null ? '–' : L(d.vlE)}</td><td class="num">${d.vlC == null ? '–' : L(d.vlC)}</td><td class="num">${ok ? L(fmtMM(g.Smax)) : '–'}</td><td class="num">${ok ? L(fmtMM(c.Smax)) : '–'}</td><td class="num">${ok ? L(fx(g.halfWidth, 2)) : '–'}</td><td class="num">${ok ? L(fmtSlope(g.slopeMax) + ' / ' + fmtSlope(c.slopeMax)) : '–'}</td><td>${tag(x.cls, x.text)}</td></tr>`;
+  }).join('');
+  return `<div class="ds-table-wrap box" style="max-height:480px"><table class="ds-table" style="min-width:1100px"><thead><tr>${['t_code', 't_dn', 't_cut', 't_depth', 't_ground', 't_K', 't_vle', 't_vlc', 't_se', 't_sc', 't_w', 't_sl', 't_status'].map(k => `<th>${esc(t(k))}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+const statusKeys = ['missing', 'over', 'vshallow', 'notchecked', 'shallow', 'check', 'ok'];
+const statusLabel = k => t(({ missing: 'st_missing', over: 'st_over', vshallow: 'st_vshallow', notchecked: 'st_notchecked', shallow: 'st_shallow', check: 'st_check', ok: 'st_ok' })[k]);
+
+/* ================= start panel and review ================= */
+function startDynHTML() {
+  const s = ui.sources; let html = '';
+  if (s === 'loading') html = `<p class="hint">${esc(t('list_loading'))}</p>`;
+  return html;
+}
+function srcOptionsHTML() {
+  const s = ui.sources; if (!s || s === 'loading' || s.error) return opt('', t('pick_ph'));
+  const q = ui.srcQ.trim().toLowerCase();
+  const lab = (kind, x) => kind === 'project' ? t('src_opt', (x.code ? x.code + ' ' : '') + (x.name || ''), x.drives || 0, x.with_depth || 0) : t('src_opt_t', x.name || '', x.drives || 0);
+  const mk = (kind, list) => (list || []).map(x => ({ v: kind + ':' + x.id, label: lab(kind, x), n: x.drives || 0 })).filter(o => !q || o.label.toLowerCase().includes(q)).sort((a, b) => (b.n > 0) - (a.n > 0));
+  const p = (s.access && s.access.projects === false) ? [] : mk('project', s.projects), tn = (s.access && s.access.tenders === false) ? [] : mk('tender', s.tenders);
+  let out = opt('', t('pick_ph'));
+  if (p.length) out += `<optgroup label="${esc(t('projects'))}">${p.map(o => opt(o.v, o.label, o.v === ui.srcSel)).join('')}</optgroup>`;
+  if (tn.length) out += `<optgroup label="${esc(t('tenders'))}">${tn.map(o => opt(o.v, o.label, o.v === ui.srcSel)).join('')}</optgroup>`;
+  if (!p.length && !tn.length) out = opt('', t('no_match'));
+  return out;
+}
+function sourceMsg() {
+  const s = ui.sources; if (!s || s === 'loading') return '';
+  if (s.error === 'auth') return msgBox('warn', esc(t('e_auth')));
+  if (s.error === '404') return msgBox('info', esc(t('e_404')));
+  if (s.error) return msgBox('info', esc(t('e_net')));
+  const parts = [];
+  if (s.access && s.access.projects === false) parts.push(msgBox('warn', esc(t('e_auth_p'))));
+  if (s.access && s.access.tenders === false) parts.push(msgBox('warn', esc(t('e_auth_t'))));
+  return parts.join('');
+}
+function startHTML() {
+  return `<section class="ds-panel"><div class="ds-panel-head"><h2>${esc(t('start'))}</h2></div><p class="sub">${esc(t('start_s'))}</p>
+  <div class="start">
+   <div class="way"><h3><span class="n">1</span>${esc(t('w1'))}</h3><p class="hint">${esc(t('w1_s'))}</p>
+     <label class="ds-field"><span>${esc(t('search'))}</span><input type="search" id="srcQ" autocomplete="off"></label>
+     <label class="ds-field"><span>${esc(t('projects'))} / ${esc(t('tenders'))}</span><select id="srcSel"></select></label>
+     <div id="srcMsg"></div><div><button type="button" class="ds-btn" id="srcGo">${esc(t('read_it'))}</button></div></div>
+   <div class="way"><h3><span class="n">2</span>${esc(t('w2'))}</h3><p class="hint">${esc(t('w2_s'))}</p>
+     <div class="drop" id="drop" tabindex="0" role="button"><strong>${esc(t('drop'))}</strong><br><span class="hint">${esc(t('drop_s'))}</span></div>
+     <input type="file" id="fileIn" multiple accept=".pdf,.xlsx,.xls,.xlsm,.csv,.docx,.zip" hidden></div>
+   <div class="way"><h3><span class="n">3</span>${esc(t('w3'))}</h3><p class="hint">${esc(t('w3_s'))}</p><div><button type="button" class="ds-btn ghost" id="addHand">${esc(t('add_hand'))}</button></div></div>
+  </div><div id="startMsg" class="msgs" style="margin-top:12px" aria-live="polite"></div></section>`;
+}
+function updateStart() {
+  const sel = $('srcSel'); if (!sel) return;
+  sel.innerHTML = srcOptionsHTML();
+  const has = ui.sources && ui.sources !== 'loading' && !ui.sources.error;
+  sel.disabled = !has; $('srcQ').disabled = !has;
+  $('srcMsg').innerHTML = (ui.sources === 'loading' ? `<p class="hint">${esc(t('list_loading'))}</p>` : '') + sourceMsg();
+  const go = $('srcGo'); go.disabled = ui.busy || !has || !sel.value; go.textContent = ui.busy ? t('reading') : t('read_it');
+  const dz = $('drop'); if (dz) dz.setAttribute('aria-busy', ui.busy ? 'true' : 'false');
+  $('startMsg').innerHTML = ui.busy ? msgBox('info', esc(t('reading'))) : (ui.msg ? msgBox(ui.msg.cls, esc(ui.msg.text)) : '');
+}
+const mapGround = c => { const s = String(c || '').toLowerCase(); if (!s) return null; if (/clay/.test(s)) return 'clay'; if (/rock|limestone|sandstone|marl/.test(s)) return 'rock'; if (/gatch/.test(s)) return 'gatch'; if (/loose/.test(s)) return 'loose'; if (/sand|gravel/.test(s)) return 'sand'; return null; };
+function shallowest(r) {
+  let best = null;
+  (r.profile || []).forEach(p => (p.points || []).forEach(pt => { const dd = E.num(pt.depth); if (dd != null && dd > 0 && (!best || dd < best.depth)) best = { depth: dd, ch: pt.ch, file: p.file, page: p.page }; }));
+  return best;
+}
+function rvRowStatus(row) { return row.status || ''; }
+function reviewListHTML() {
+  const rv = ui.review, rows = rv.data.drives || [];
+  const q = rv.fText.trim().toLowerCase();
+  const shown = [];
+  rows.forEach((r, k) => { if ((!q || ((r.code || '') + ' ' + (r.source || '') + ' ' + (r.status || '') + ' ' + (r.from || '') + ' ' + (r.to || '')).toLowerCase().includes(q)) && (!rv.fStatus || rvRowStatus(r) === rv.fStatus)) shown.push(k); });
+  rv.shown = shown;
+  if (!rows.length) return msgBox('warn', esc(t('e_none')));
+  const body = shown.map(k => { const r = rows[k]; return `<tr><td><input type="checkbox" data-rvdrive="${k}" aria-label="${esc(r.code || '?')}"${rv.tick[k] ? ' checked' : ''}></td><td>${esc(r.code || '?')}</td><td class="num">${r.dia == null ? tag('warn', t('st_no_dia')) : L(esc(r.dia))}</td><td class="num">${r.depth == null ? tag('warn', t('st_no_depth')) : L(esc(r.depth))}</td><td class="num">${r.length == null ? '–' : L(esc(r.length))}</td><td class="wrapt">${esc(r.from || '')} → ${esc(r.to || '')}</td><td class="wrapt">${esc(r.status || '')}</td><td class="wrapt">${r.depth_note ? tag('check', t('tag_check')) + ' ' + esc(r.depth_note) + '<br>' : ''}${esc(r.source || '')}</td></tr>`; }).join('');
+  return `<div class="box"><table class="ds-table" style="min-width:760px"><thead><tr><th></th><th>${esc(t('t_code'))}</th><th>${esc(t('t_dn'))}</th><th>${esc(t('c_depth'))} (m)</th><th>${esc(t('len'))}</th><th>→</th><th>${esc(t('st_src'))}</th><th>${esc(t('source'))}</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+function updateReviewDyn() {
+  const rv = ui.review; if (!rv || !$('rvList')) return;
+  $('rvList').innerHTML = reviewListHTML();
+  const n = Object.keys(rv.tick).filter(k => rv.tick[k]).length;
+  $('rvCount').textContent = t('rv_sel', n, (rv.data.drives || []).length);
+  // no drive ticked: the services, water level and ground still go to the drives already in this calculation
+  const b = $('rvAdd'), data = (rv.data.services || []).length || rv.data.groundwater || rv.data.ground, has = calc().drives.length > 0;
+  b.textContent = n || !data ? t('add_to_n', n) : has ? t('fill_btn') : t('fill_none'); b.disabled = !n && !(data && has);
+}
+function profileSVG(p) {
+  const pts = (p.points || []).filter(x => E.num(x.depth) != null);
+  if (pts.length < 2) return '';
+  const W = 520, H = 150, P = 28;
+  const lvl = pts.every(x => E.num(x.gl) != null && E.num(x.il) != null);
+  const gl = pts.map(x => lvl ? +x.gl : 0), il = pts.map(x => lvl ? +x.il : -x.depth);
+  const lo = Math.min(...il), hi = Math.max(...gl), span = (hi - lo) || 1;
+  const X = k => P + (W - 2 * P) * k / (pts.length - 1), Y = v => P + (H - 2 * P) * (hi - v) / span;
+  let mi = 0; pts.forEach((x, k) => { if (x.depth < pts[mi].depth) mi = k; });
+  const line = (arr, col, dash) => `<polyline fill="none" style="stroke:${col}" stroke-width="2"${dash ? ' stroke-dasharray="5 3"' : ''} points="${arr.map((v, k) => fx(X(k), 1) + ',' + fx(Y(v), 1)).join(' ')}"/>`;
+  return `<div class="chart-box"><svg class="chart" viewBox="0 0 ${W} ${H}" style="min-width:420px" role="img" aria-label="${esc(t('rv_prof'))}">${line(gl, 'var(--muted)', true)}${line(il, 'var(--accent)')}<circle cx="${fx(X(mi), 1)}" cy="${fx(Y(il[mi]), 1)}" r="5" style="fill:var(--bad)"/><text x="${fx(X(mi), 1)}" y="${fx(Y(il[mi]) - 9, 1)}" text-anchor="middle">${fx(pts[mi].depth, 2)} m</text></svg></div>`;
+}
+function reviewHTML() {
+  const rv = ui.review, r = rv.data;
+  const kindName = t('k_' + (r.kind === 'project' || r.kind === 'tender' ? r.kind : 'upload'));
+  const list = (arr, empty) => arr && arr.length ? `<ul class="how">${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="hint">${esc(empty)}</p>`;
+  const unread = (r.unread || []).map(u => `${u.path || ''}: ${u.why || ''}`);
+  const gw = r.groundwater ? (r.groundwater.deep ? tag('check', t('gw_deep_txt')) : tag('info', t('gw_val', r.groundwater.value == null ? '?' : r.groundwater.value))) + (r.groundwater.source ? ' <span class="hint" style="display:inline">' + esc(t('source')) + ': ' + esc(r.groundwater.source) + '</span>' : '') : `<span class="hint">${esc(t('not_given'))}</span>`;
+  const gcls = r.ground ? mapGround(r.ground.class) : null;
+  const gr = r.ground ? `${tag('check', r.ground.class || '?')} ${gcls ? '' : ''}<span class="hint" style="display:inline">${esc(t('source'))}: ${esc(r.ground.source || '')}</span>${(r.ground.quotes || []).length ? `<ul class="how">${r.ground.quotes.map(q => `<li>${esc(q)}</li>`).join('')}</ul>` : ''}` : '';
+  const statuses = [...new Set((r.drives || []).map(rvRowStatus).filter(Boolean))].sort();
+  const svcs = r.services || [];
+  const here = drive(), rows0 = r.drives || [];
+  const targetOpts = (rows0.length ? opt('all', t('svc_all')) : '') + (here ? opt('sel', t('svc_sel', here.code || '?')) + opt('ex', t('svc_ex')) : '') + rows0.map((d, k) => opt(k, d.code || '?')).join('');
+  const svcRows = svcs.map((s, k) => `<tr><td><input type="checkbox" data-rvsvc="${k}" aria-label="${esc(s.name || '?')}"${rv.svcOn[k] ? ' checked' : ''}></td><td class="wrapt">${esc(s.name || '?')}</td><td>${esc(t('ty_' + (['building', 'utility', 'road'].includes(s.type) ? s.type : 'utility')))}</td><td class="num">${s.offset == null ? tag('warn', t('a_missing_offset')) : L(esc(s.offset))}</td><td class="num">${s.width == null ? '0' : L(esc(s.width))}</td><td class="num">${s.depth == null ? tag('warn', t('a_missing_depth')) : L(esc(s.depth))}</td><td class="wrapt">${esc(s.source || '')}${s.note ? '<br>' + esc(s.note) : ''}</td><td><select data-rvtarget="${k}" aria-label="${esc(t('svc_apply'))}">${targetOpts}</select></td></tr>`).join('');
+  const sh = shallowest(r);
+  const prof = (r.profile || []).length ? `<h3>${esc(t('rv_prof'))}</h3>` + (r.profile || []).map(p => `<p class="hint">${esc(t('prof_file', p.file || '?', p.page == null ? '?' : p.page))}</p>${profileSVG(p)}<div class="box" style="max-height:200px;margin-top:8px"><table class="ds-table" style="min-width:380px"><thead><tr><th>${esc(t('c_ch'))}</th><th>${esc(t('c_gl'))}</th><th>${esc(t('c_il'))}</th><th>${esc(t('c_depth'))} (m)</th></tr></thead><tbody>${(p.points || []).map(x => `<tr><td class="num">${x.ch == null ? '–' : L(esc(x.ch))}</td><td class="num">${x.gl == null ? '–' : L(esc(x.gl))}</td><td class="num">${x.il == null ? '–' : L(esc(x.il))}</td><td class="num">${x.depth == null ? '–' : L(esc(x.depth))}</td></tr>`).join('')}</tbody></table></div>`).join('') +
+    (sh ? msgBox('info', esc(t('prof_shallow', fx(sh.depth, 2), sh.ch == null ? '' : t('prof_at', sh.ch)))) + `<label class="ds-field" style="margin-top:8px"><span><input type="checkbox" id="rvProf"${rv.useProf ? ' checked' : ''}> ${esc(t('prof_use', fx(sh.depth, 2)))}</span></label>` : '') : '';
+  return `<section class="ds-panel" id="rv"><div class="ds-panel-head"><h2>${esc(t('rv'))}</h2><button type="button" class="ds-btn ghost sm" id="rvDiscard">${esc(t('discard'))}</button></div>
+  <p><strong>${esc(t('rv_from'))}:</strong> ${esc(kindName)} · ${esc(r.title || '')}</p>
+  <div class="start"><div><h3>${esc(t('rv_read'))}</h3>${list(r.read, t('rv_none'))}</div><div><h3>${esc(t('rv_unread'))}</h3>${list(unread, t('rv_none'))}</div><div><h3>${esc(t('rv_warn'))}</h3>${list(r.warnings, t('rv_none'))}</div></div>
+  <div class="start"><div><h3>${esc(t('rv_gw'))}</h3><p>${gw}</p></div><div><h3>${esc(t('rv_ground'))}</h3>${r.ground ? `<p>${gr}</p><p class="hint">${esc(t('ground_found', r.ground.class || '?'))}</p>` : `<p class="hint">${esc(t('ground_none'))}</p>`}</div></div>
+  <h3>${esc(t('rv_drives'))} <span class="hint" style="display:inline" id="rvCount"></span></h3>
+  <div class="row"><label class="ds-field"><span>${esc(t('filter_text'))}</span><input type="search" id="rvQ" autocomplete="off" value="${esc(rv.fText)}"></label>
+   <label class="ds-field"><span>${esc(t('filter_status'))}</span><select id="rvSt">${opt('', t('any'), !rv.fStatus)}${statuses.map(s => opt(s, s, s === rv.fStatus)).join('')}</select></label>
+   <button type="button" class="ds-btn ghost sm" id="rvOn">${esc(t('all_on'))}</button><button type="button" class="ds-btn ghost sm" id="rvOff">${esc(t('all_off'))}</button></div>
+  <div id="rvList" style="margin-top:8px"></div>
+  ${svcs.length ? `<h3>${esc(t('rv_svcs'))}</h3><p class="hint">${esc(t('svc_skip'))}</p><div class="box"><table class="ds-table" style="min-width:820px"><thead><tr><th></th><th>${esc(t('a_name'))}</th><th>${esc(t('a_type'))}</th><th>${esc(t('ef_y1'))} (m)</th><th>${esc(t('a_w'))}</th><th>${esc(t('c_depth'))} (m)</th><th>${esc(t('source'))}</th><th>${esc(t('svc_apply'))}</th></tr></thead><tbody>${svcRows}</tbody></table></div>` : ''}
+  ${prof}
+  <div class="row" style="margin-top:12px"><button type="button" class="ds-btn" id="rvAdd"></button></div></section>`;
+}
+function renderReview(scroll) {
+  const el = $('review'); if (!el) return;
+  if (!ui.review) { el.innerHTML = ''; return; }
+  el.innerHTML = reviewHTML();
+  const rv = ui.review;
+  (rv.data.services || []).forEach((s, k) => { const sel = document.querySelector(`[data-rvtarget="${k}"]`); if (sel) sel.value = rv.svcTarget[k] == null ? ((rv.data.drives || []).length ? 'all' : 'sel') : String(rv.svcTarget[k]); });
+  updateReviewDyn();
+  if (scroll && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+}
+
+/* ================= page shell ================= */
+function shellHTML() {
+  return `<div class="top"><div><h1>${esc(t('app'))}</h1><p class="sub">${esc(t('app_s'))}</p></div>
+   <div class="sticky-print"><label class="ds-field" style="flex-direction:row;align-items:center;gap:8px"><span>${esc(t('p_which'))}</span><select id="pwhich">${opt('sel', t('p_sel'), ui.which === 'sel')}${opt('all', t('p_all'), ui.which === 'all')}</select></label><button type="button" class="ds-btn" id="printBtn">${esc(t('print'))}</button></div></div>
+  <div id="notices" class="msgs"></div>
+  <section class="ds-panel"><div class="row"><label class="ds-field"><span>${esc(t('calc'))}</span><select id="calcSel">${store.calcs.map(c => opt(c.id, c.name, c.id === store.active)).join('')}</select></label>
+   <button type="button" class="ds-btn ghost" id="cNew">${esc(t('new'))}</button><button type="button" class="ds-btn ghost" id="cRen">${esc(t('rename'))}</button><button type="button" class="ds-btn ghost" id="cDup">${esc(t('dup'))}</button><button type="button" class="ds-btn danger" id="cDel">${esc(t('del'))}</button></div></section>
+  ${startHTML()}<div id="review"></div><div id="summary"></div>
+  <section class="ds-panel"><div class="ds-panel-head"><h2>${esc(t('drives'))}</h2><div class="row"><button type="button" class="ds-btn sm" id="dAdd">${esc(t('add'))}</button><button type="button" class="ds-btn ghost sm" id="dDup">${esc(t('dupd'))}</button><button type="button" class="ds-btn ghost sm" id="dDel">${esc(t('deld'))}</button></div></div>
+   <div class="row" style="margin-bottom:8px"><label class="ds-field"><span>${esc(t('filter_text'))}</span><input type="search" id="fQ" autocomplete="off"></label>
+   <label class="ds-field"><span>${esc(t('f_status'))}</span><select id="fSt">${opt('', t('st_all'))}${statusKeys.map(k => opt(k, statusLabel(k))).join('')}</select></label>
+   <label class="ds-field"><span>${esc(t('sort'))}</span><select id="fSort">${opt('entered', t('sort_in'))}${opt('smax', t('sort_s'))}</select></label></div>
+   <div id="dlist"></div></section>
+  <div id="detail"></div>`;
+}
+function noticesHTML() { return (badStore ? msgBox('bad', esc(t('bad_store'))) : '') + (saveFailed ? msgBox('bad', esc(t('save_fail'))) : ''); }
+function detailHTML() {
+  const d = drive(); if (!d) return '';
+  return `<section class="ds-panel" id="dform"><div class="ds-panel-head"><h2>${esc(t('d_title'))}: <span id="dtitle"></span></h2></div><h3 style="margin-top:0">${esc(t('d_inputs'))}</h3>${formHTML()}${srcInfoHTML(d)}</section>
+  <section class="ds-panel"><div class="ds-panel-head"><h2>${esc(t('r_title'))}</h2></div><div id="res"></div></section>
+  <section class="ds-panel"><div class="ds-panel-head"><h2>${esc(t('a_title'))}</h2><button type="button" class="ds-btn sm" id="aAdd">${esc(t('a_add'))}</button></div><div id="assetsBody"></div></section>
+  <section class="ds-panel"><details id="howD"><summary>${esc(t('how'))}</summary><div id="how" style="margin-top:12px"></div></details></section>`;
+}
+function renderAssetsBody() {
+  const d = drive(); if (!d || !$('assetsBody')) return;
+  $('assetsBody').innerHTML = d.assets.length ? d.assets.map(assetCardHTML).join('') : `<div class="ds-empty">${esc(t('a_empty'))}</div>`;
+  fillAssets(); refreshAssetRes();
+}
+function renderAll() {
+  chartMeta = null;
+  $('app').innerHTML = shellHTML();
+  $('notices').innerHTML = noticesHTML();
+  $('detail').innerHTML = detailHTML();
+  refresh(true);
+  updateStart();
+  renderReview();
+}
+/* redraw the outputs; inputs are only refilled when they do not have focus */
+function refresh(full) {
+  computeInfos();
+  const d = drive();
+  $('summary').innerHTML = summaryHTML();
+  $('dlist').innerHTML = drivesListHTML();
+  $('notices').innerHTML = noticesHTML();
+  if (!d) { $('detail').innerHTML = ''; return; }
+  if (!$('dform')) $('detail').innerHTML = detailHTML();
+  const info = ui.infos.find(x => x.d === d);
+  $('dtitle').textContent = d.code || '?';
+  fillInputs(); updateHints();
+  const oldBox = $('res').querySelector('.chart-box'), keep = oldBox ? oldBox.scrollLeft : null;
+  $('res').innerHTML = resultsBody(d, info, true);
+  const cb = $('res').querySelector('.chart-box');   // on a phone the drawing is wider than the screen: start at the tunnel
+  if (cb) { cb.style.direction = 'ltr'; cb.scrollLeft = keep == null ? (cb.scrollWidth - cb.clientWidth) / 2 : keep; }
+  if (full || !$('assetsBody').children.length) renderAssetsBody(); else { fillAssets(); refreshAssetRes(); }
+  $('how').innerHTML = howHTML(d, info);
+  review_ready();
+}
+function review_ready() { /* hook: nothing to do, the review panel is drawn only when it changes */ }
+
+/* ================= small dialogs ================= */
+function ask({ title, text, input, buttons }) {
+  return new Promise(resolve => {
+    const dlg = $('dlg');
+    dlg.innerHTML = `<header><h2>${esc(title)}</h2></header><div class="body">${text ? `<p>${esc(text)}</p>` : ''}${input ? `<label class="ds-field"><span>${esc(input.label)}</span><input id="dlgIn" type="text" maxlength="120" value="${esc(input.value || '')}"></label>` : ''}</div><footer>${buttons.map(b => `<button type="button" class="ds-btn ${b.cls || ''}" data-b="${b.id}">${esc(b.label)}</button>`).join('')}</footer>`;
+    let answer = { id: 'cancel' };
+    const done = () => { dlg.removeEventListener('close', done); resolve(answer); };
+    dlg.addEventListener('close', done);
+    dlg.onclick = e => { const b = e.target.closest('[data-b]'); if (b) { answer = { id: b.dataset.b, value: input ? $('dlgIn').value : null }; dlg.close(); } };
+    dlg.onkeydown = e => { if (e.key === 'Enter' && input && e.target.id === 'dlgIn') { e.preventDefault(); answer = { id: buttons[0].id, value: $('dlgIn').value }; dlg.close(); } };
+    dlg.showModal();
+    const f = $('dlgIn') || dlg.querySelector('footer button'); if (f) f.focus();
+  });
+}
+
+/* ================= changing the data ================= */
+function applyGround(d) {
+  const g = E.GROUND[d.ground];
+  if (!d.kUser) d.K = g.K;
+  if (!d.vlEUser) d.vlE = g.vlExp;
+  if (!d.vlCUser) d.vlC = g.vlCare;
+  d.cohesive = g.cohesive;
+}
+function applyCut(d) { if (!d.cutUser) { const c = d.dn != null ? E.cutDefault(d.dn) : null; d.cut = c ? c.m : null; } }
+function uniqueCode(c, code) { let n = 2, k = code + ' (' + n + ')'; while (c.drives.some(x => x.code === k)) { n++; k = code + ' (' + n + ')'; } return k; }
+function setDriveField(d, f, el) {
+  const v = el.type === 'checkbox' ? el.checked : el.value;
+  switch (f) {
+    case 'code': d.code = v; break;
+    case 'dnSel':
+      if (v === 'other') { d.dnOther = true; if (E.CUT[d.dn]) d.dn = null; }
+      else { d.dnOther = false; d.dn = v === '' ? null : Number(v); }
+      applyCut(d); break;
+    case 'dn': d.dn = N(v); applyCut(d); break;
+    case 'cut': d.cut = N(v); d.cutUser = true; break;
+    case 'dp': d.dp = N(v); break;
+    case 'depthMode': d.depthMode = v === 'axis' ? 'axis' : 'invert'; d.depthFromTender = false; break;
+    case 'depth': d.depth = N(v); d.depthFromTender = false; break;
+    case 'gw': d.gw = N(v); if (d.gw != null) d.gwDeep = false; break;
+    case 'ground': d.ground = v; d.groundTag = 'user'; applyGround(d); break;
+    case 'K': d.K = N(v); d.kUser = true; break;
+    case 'vlE': d.vlE = N(v); d.vlEUser = true; break;
+    case 'vlC': d.vlC = N(v); d.vlCUser = true; break;
+    case 'cohesive': d.cohesive = !!v; break;
+  }
+}
+function setAssetField(a, f, el) {
+  if (f === 'name') a.name = el.value;
+  else if (f === 'type') a.type = ['building', 'utility', 'road'].includes(el.value) ? el.value : 'building';
+  else a[f] = N(el.value);
+}
+function cloneDrive(d) { const c = JSON.parse(JSON.stringify(d)); c.id = uid(); c.assets.forEach(a => { a.id = uid(); }); return c; }
+function renderCalcSel() { const s = $('calcSel'); if (s) s.innerHTML = store.calcs.map(c => opt(c.id, c.name, c.id === store.active)).join(''); }
+function selectDrive(id) {
+  const c = calc(); c.sel = id; save(); chartMeta = null;
+  $('detail').innerHTML = detailHTML(); refresh(true);
+  const el = $('detail'); if (el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+function switchCalc() { chartMeta = null; ui.review = null; ui.msg = null; renderAll(); }
+
+/* ================= reading from the system or a file ================= */
+async function callApi(url, opts) {
+  let r;
+  try { r = await fetch(url, { credentials: 'same-origin', ...(opts || {}) }); } catch (e) { return { err: 'net' }; }
+  const detail = async () => { try { const j = await r.json(); return typeof j.detail === 'string' ? j.detail : null; } catch (e) { return null; } };
+  if (r.status === 401 || r.status === 403) return { err: 'auth' };
+  if (r.status === 404) return { err: '404', detail: await detail() };
+  if (r.status === 400 || r.status === 413 || r.status === 422) return { err: 'bad', detail: await detail() };
+  if (!r.ok) return { err: 'srv', status: r.status };
+  try { return { data: await r.json() }; } catch (e) { return { err: 'srv', status: r.status }; }
+}
+function errMessage(res, read) {
+  if (res.err === 'auth') return t('e_auth');
+  if (res.err === 'net') return t('e_net');
+  if (res.err === '404') return read && res.detail ? t('e_bad', res.detail) : t('e_404');
+  if (res.err === 'bad') return t('e_bad', res.detail || '?');
+  return t('e_srv', res.status || '?');
+}
+async function loadSources() {
+  ui.sources = 'loading'; updateStart();
+  const res = await callApi('/api/settlement/sources');
+  if (res.err) ui.sources = { error: res.err === 'auth' ? 'auth' : res.err === '404' ? '404' : 'net' };
+  else {
+    const d = res.data && typeof res.data === 'object' ? res.data : {};
+    ui.sources = { projects: Array.isArray(d.projects) ? d.projects : [], tenders: Array.isArray(d.tenders) ? d.tenders : [], access: d.access || {} };
+  }
+  updateStart();
+}
+function setReview(data) {
+  if (!data || typeof data !== 'object' || (!Array.isArray(data.drives) && !Array.isArray(data.services))) { ui.msg = { cls: 'warn', text: t('e_none') }; ui.review = null; renderReview(); updateStart(); return; }
+  data.drives = Array.isArray(data.drives) ? data.drives.filter(x => x && typeof x === 'object') : [];
+  data.services = Array.isArray(data.services) ? data.services.filter(x => x && typeof x === 'object') : [];
+  const tick = {}; data.drives.forEach((_, k) => { tick[k] = true; });
+  const svcOn = {}; data.services.forEach((_, k) => { svcOn[k] = true; });
+  ui.review = { data, tick, svcOn, svcTarget: {}, fText: '', fStatus: '', useProf: false, shown: [] };
+  ui.msg = null; renderReview(true); updateStart();
+}
+async function finishRead(res) {
+  ui.busy = false;
+  if (res.err) { ui.msg = { cls: res.err === 'auth' || res.err === 'bad' ? 'bad' : 'warn', text: errMessage(res, true) }; updateStart(); return; }
+  setReview(res.data);
+}
+async function readSource() {
+  const v = $('srcSel').value; if (!v) return;
+  const [kind, id] = v.split(':');
+  ui.busy = true; ui.msg = null; updateStart();
+  finishRead(await callApi('/api/settlement/' + (kind === 'tender' ? 'tender' : 'project') + '/' + encodeURIComponent(id)));
+}
+async function readFiles(list) {
+  const ok = /\.(pdf|xlsx|xls|xlsm|csv|docx|zip)$/i;
+  const files = Array.from(list || []).filter(f => ok.test(f.name));
+  if (!files.length) { ui.msg = { cls: 'warn', text: t('e_bad', t('drop_s')) }; updateStart(); return; }
+  const fd = new FormData(); files.forEach(f => fd.append('files', f, f.name));
+  ui.busy = true; ui.msg = null; updateStart();
+  finishRead(await callApi('/api/settlement/read', { method: 'POST', body: fd }));
+}
+function driveFromRow(r, row, sh) {
+  const dn = E.num(row.dia);
+  const d = newDrive({ code: clean(row.code, 80) || '', dn, dnOther: dn != null && !E.CUT[dn], depthMode: 'invert', depth: E.num(row.depth), length: E.num(row.length),
+    from: clean(row.from, 120), to: clean(row.to, 120), srcStatus: clean(row.status, 120), source: clean(row.source, 400), depthNote: clean(row.depth_note, 400) });
+  if (d.depth != null) d.depthFromTender = true;
+  else if (sh) { d.depth = sh.depth; d.depthFromTender = true; d.depthNote = t('prof_depth_note', sh.file || '?'); }
+  const gk = r.ground ? mapGround(r.ground.class) : null;
+  d.ground = gk || 'sand'; d.groundTag = gk ? 'found' : 'ass';
+  if (r.ground) d.groundNote = clean([r.ground.class].concat(r.ground.quotes || []).concat(r.ground.source ? ['(' + r.ground.source + ')'] : []).join(' · '), 1500);
+  const gw = r.groundwater;
+  if (gw) { if (gw.deep) d.gwDeep = true; else d.gw = E.num(gw.value); d.gwSource = clean(gw.source, 400); }
+  applyGround(d); applyCut(d);
+  return d;
+}
+async function addFromReview() {
+  const rv = ui.review; if (!rv) return;
+  const r = rv.data; let c = calc();
+  const idx = r.drives.map((_, k) => k).filter(k => rv.tick[k]);
+  const svcIdx = r.services.map((_, k) => k).filter(k => rv.svcOn[k]);
+  if (!idx.length && !(c.drives.length && (svcIdx.length || r.groundwater || r.ground))) return;
+  // another project or tender gets its own calculation, so two jobs never mix in one list
+  if ((r.kind === 'project' || r.kind === 'tender') && c.drives.length && r.title && c.sourceTitle !== clean(r.title, 120)) { c = newCalc(clean(r.title, 120)); store.calcs.push(c); store.active = c.id; }
+  const before = c.drives.slice(), open = c.drives.find(x => x.id === c.sel) || c.drives[0] || null;
+  const sh = rv.useProf ? shallowest(r) : null;
+  const made = idx.map(k => ({ k, d: driveFromRow(r, r.drives[k], sh) }));
+  const orig = c.drives.slice();
+  const dups = made.filter(m => orig.some(x => x.code === m.d.code));
+  let mode = 'keep';
+  if (dups.length) {
+    const a = await ask({ title: t('dup_title'), text: t('dup_text', dups.length), buttons: [{ id: 'replace', label: t('replace'), cls: 'danger' }, { id: 'keep', label: t('keep_both') }, { id: 'cancel', label: t('cancel'), cls: 'ghost' }] });
+    if (a.id === 'cancel') return; mode = a.id;
+  }
+  const wasEmpty = !c.drives.length;
+  made.forEach(m => {
+    const o = orig.find(x => x.code === m.d.code);
+    if (o) {
+      const at = c.drives.indexOf(o);
+      if (mode === 'replace' && at >= 0) c.drives[at] = m.d;
+      else { if (c.drives.some(x => x.code === m.d.code)) m.d.code = uniqueCode(c, m.d.code); c.drives.push(m.d); }
+    } else c.drives.push(m.d);
+  });
+  let nAssets = 0;
+  svcIdx.forEach(k => {
+    const s = r.services[k], tg = rv.svcTarget[k] == null || rv.svcTarget[k] === 'all' ? (made.length ? 'all' : 'sel') : rv.svcTarget[k];
+    const to = tg === 'sel' ? (open ? [open] : []) : tg === 'ex' ? before : made.filter(m => tg === 'all' || m.k === Number(tg)).map(m => m.d);
+    to.map(d => ({ d })).forEach(m => {
+      m.d.assets.push(newAsset(m.d.assets.length + 1, { name: clean(s.name, 120) || t('a_default', m.d.assets.length + 1), type: ['building', 'utility', 'road'].includes(s.type) ? s.type : 'utility',
+        y1: E.num(s.offset), width: E.num(s.width) == null ? 0 : E.num(s.width), z: E.num(s.depth), src: clean(s.source, 300) || 'file', note: clean(s.note, 300) }));
+      nAssets++;
+    });
+  });
+  let nGw = 0, nGr = 0;
+  if (!made.length) before.forEach(d => {   // a soil report alone: fill what is still empty or assumed, never what was typed
+    const gw = r.groundwater, gk = r.ground ? mapGround(r.ground.class) : null;
+    if (gw && d.gw == null && !d.gwDeep) { if (gw.deep) d.gwDeep = true; else d.gw = E.num(gw.value); d.gwSource = clean(gw.source, 400); nGw++; }
+    if (gk && d.groundTag === 'ass') { d.ground = gk; d.groundTag = 'found'; d.groundNote = clean([r.ground.class].concat(r.ground.quotes || []).concat(r.ground.source ? ['(' + r.ground.source + ')'] : []).join(' · '), 1500); applyGround(d); nGr++; }
+  });
+  if ((r.kind === 'project' || r.kind === 'tender') && wasEmpty && r.title) { c.name = clean(r.title, 120); c.sourceTitle = c.name; renderCalcSel(); }
+  if (made.length) c.sel = made[0].d.id;
+  save(true);
+  ui.review = null; ui.msg = { cls: 'ok', text: [made.length ? t('added', made.length) : '', nAssets ? t('added_s', nAssets) : '', nGw ? t('filled_gw', nGw) : '', nGr ? t('filled_gr', nGr) : ''].filter(Boolean).join(' ') || t('added', 0) };
+  renderReview(); chartMeta = null; $('detail').innerHTML = detailHTML(); refresh(true); updateStart();
+}
+
+/* ================= print ================= */
+function inputsTable(d, info) {
+  const row = (a, b) => `<tr><td>${esc(a)}</td><td>${b}</td></tr>`;
+  const ev = info.ev;
+  const cdTag = d.groundTag === 'found' ? ' ' + tag('check', t('tag_check')) : d.groundTag === 'ass' ? ' ' + tag('check', t('tag_assumed')) : '';
+  return `<h3>${esc(t('p_inputs'))}</h3><table class="ds-table" style="min-width:0"><tbody>` +
+    row(t('f_code'), esc(d.code || '?')) + row(t('f_dn'), d.dn == null ? '–' : L(d.dn)) + row(t('f_cut'), d.cut == null ? '–' : L(fx(d.cut, 3)) + (d.cutUser ? '' : (E.cutDefault(d.dn) && E.cutDefault(d.dn).assumed ? ' ' + tag('check', t('tag_assumed')) : ''))) +
+    (d.dp != null ? row(t('f_dp'), L(d.dp)) : '') + row(t('f_mode'), esc(d.depthMode === 'invert' ? t('m_invert') : t('m_axis'))) + row(t('f_depth'), d.depth == null ? '–' : L(fx(d.depth, 2)) + (d.depthFromTender ? ' ' + tag('check', t('tag_check')) : '')) +
+    (ev.ok ? row('z0 / C / C÷D', L(fx(ev.ge.z0, 2) + ' m / ' + fx(ev.ge.C, 2) + ' m / ' + fx(ev.ge.cd, 2))) : '') +
+    row(t('f_ground'), esc(gName(d.ground)) + cdTag) + row(t('f_K'), d.K == null ? '–' : L(d.K) + (d.kUser ? '' : ' ' + tag('check', t('tag_assumed')))) +
+    row(t('f_vle'), d.vlE == null ? '–' : L(d.vlE) + (d.vlEUser ? '' : ' ' + tag('check', t('tag_assumed')))) + row(t('f_vlc'), d.vlC == null ? '–' : L(d.vlC) + (d.vlCUser ? '' : ' ' + tag('check', t('tag_assumed')))) +
+    row(t('f_gw'), d.gw != null ? L(fx(d.gw, 2)) + (d.gwSource ? ' (' + esc(d.gwSource) + ')' : '') : d.gwDeep ? esc(t('gw_deep_h')) : '–') +
+    (d.source ? row(t('source'), esc(d.source)) : '') + (d.depthNote ? row(t('c_depth'), esc(d.depthNote)) : '') +
+    `</tbody></table>`;
+}
+function reportHTML(list) {
+  const c = calc(), date = new Date().toISOString().slice(0, 10);
+  let h = `<h1>${esc(t('app'))}</h1><p>${esc(t('p_calc'))}: <strong>${esc(c.name)}</strong> · ${esc(t('p_date'))}: ${L(date)}</p>`;
+  if (list.length > 1) {   // a print has to be simple: the summary first, the detail behind it
+    h += `<div class="sum"><h2>${esc(t('p_summary'))}</h2><p>${esc(t('p_sum_note'))}</p><table><thead><tr><th>${esc(t('d_title'))}</th><th>${esc(t('f_ground'))}</th><th>${esc(t('p_status'))}</th></tr></thead><tbody>` +
+      list.map(d => { const info = ui.infos.find(x => x.d === d) || { d, ...driveInfo(d) }; return `<tr><td>${esc(d.code || '?')}</td><td>${esc(gName(d.ground))}</td><td>${tag(info.cls, info.text)}</td></tr>`; }).join('') + `</tbody></table></div>`;
+  }
+  list.forEach(d => {
+    const info = ui.infos.find(x => x.d === d) || { d, ...driveInfo(d) };
+    h += `<div class="sec"><h2>${esc(t('d_title'))} ${esc(d.code || '?')} ${tag(info.cls, info.text)}</h2>${inputsTable(d, info)}<h3>${esc(t('r_title'))}</h3>${resultsBody(d, info, false)}<h3>${esc(t('a_title'))}</h3>${assetsPrintTable(d, info)}<h3>${esc(t('how'))}</h3>${howHTML(d, info)}<p class="final">${esc(t('p_final'))}</p></div>`;
+  });
+  return h;
+}
+function printReport() {
+  computeInfos();
+  const list = ui.which === 'all' ? calc().drives : (drive() ? [drive()] : []);
+  if (!list.length) { ui.msg = { cls: 'warn', text: t('p_none') }; updateStart(); return; }
+  const pa = $('printArea'); pa.innerHTML = reportHTML(list);
+  document.body.classList.add('printing');
+  const off = () => { document.body.classList.remove('printing'); pa.innerHTML = ''; window.removeEventListener('afterprint', off); };
+  window.addEventListener('afterprint', off);
+  window.print();
+  setTimeout(off, 2000);
+}
+
+/* ================= events ================= */
+let typingRefresh = null;
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.dataset && el.dataset.s) { if (el.tagName === 'SELECT' || el.type === 'checkbox') return; onField(el); return; }
+  if (el.id === 'srcQ') { ui.srcQ = el.value; const sel = $('srcSel'); sel.innerHTML = srcOptionsHTML(); $('srcGo').disabled = ui.busy || !sel.value; }
+  else if (el.id === 'rvQ' && ui.review) { ui.review.fText = el.value; updateReviewDyn(); }
+  else if (el.id === 'fQ') { ui.fText = el.value; $('dlist').innerHTML = drivesListHTML(); }
+});
+function onField(el) {
+  const d = drive(); if (!d) return;
+  if (el.dataset.s === 'drive') setDriveField(d, el.dataset.f, el);
+  else { const a = d.assets.find(x => x.id === el.dataset.a); if (!a) return; setAssetField(a, el.dataset.f, el); }
+  save(); refresh(false);
+}
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset && el.dataset.s && (el.tagName === 'SELECT' || el.type === 'checkbox')) { onField(el); return; }
+  if (el.id === 'calcSel') { store.active = el.value; save(); switchCalc(); }
+  else if (el.id === 'srcSel') { ui.srcSel = el.value; $('srcGo').disabled = ui.busy || !el.value; }
+  else if (el.id === 'pwhich') ui.which = el.value;
+  else if (el.id === 'fSt') { ui.fStatus = el.value; $('dlist').innerHTML = drivesListHTML(); }
+  else if (el.id === 'fSort') { ui.sort = el.value; $('dlist').innerHTML = drivesListHTML(); }
+  else if (el.id === 'fileIn') { readFiles(el.files); el.value = ''; }
+  else if (el.id === 'rvSt' && ui.review) { ui.review.fStatus = el.value; updateReviewDyn(); }
+  else if (el.id === 'rvProf' && ui.review) ui.review.useProf = el.checked;
+  else if (el.dataset && el.dataset.rvdrive != null && ui.review) { ui.review.tick[el.dataset.rvdrive] = el.checked; const n = Object.keys(ui.review.tick).filter(k => ui.review.tick[k]).length; $('rvCount').textContent = t('rv_sel', n, ui.review.data.drives.length); $('rvAdd').textContent = t('add_to_n', n); $('rvAdd').disabled = n === 0; }
+  else if (el.dataset && el.dataset.rvsvc != null && ui.review) ui.review.svcOn[el.dataset.rvsvc] = el.checked;
+  else if (el.dataset && el.dataset.rvtarget != null && ui.review) ui.review.svcTarget[el.dataset.rvtarget] = el.value;
+});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button, [data-sel], #drop'); if (!b) return;
+  const d = drive(), c = calc();
+  if (b.dataset.sel) return selectDrive(b.dataset.sel);
+  if (b.dataset.reset && d) {
+    const f = b.dataset.reset;
+    if (f === 'K') { d.kUser = false; d.K = E.GROUND[d.ground].K; } else if (f === 'vlE') { d.vlEUser = false; d.vlE = E.GROUND[d.ground].vlExp; }
+    else if (f === 'vlC') { d.vlCUser = false; d.vlC = E.GROUND[d.ground].vlCare; } else if (f === 'cut') { d.cutUser = false; applyCut(d); }
+    save(); return refresh(false);
+  }
+  if (b.dataset.delasset && d) { d.assets = d.assets.filter(a => a.id !== b.dataset.delasset); save(); return refresh(true); }
+  switch (b.id) {
+    case 'aAdd': if (d) { const a = newAsset(d.assets.length + 1); d.assets.push(a); save(); refresh(true); const f = document.querySelector(`[data-a="${a.id}"][data-f="y1"]`); if (f) f.focus(); } break;
+    case 'dAdd': { const nd = newDrive({ code: String(c.drives.length + 1) }); applyGround(nd); c.drives.push(nd); c.sel = nd.id; save(); selectDrive(nd.id); break; }
+    case 'addHand': { const nd = newDrive({ code: String(c.drives.length + 1) }); applyGround(nd); c.drives.push(nd); c.sel = nd.id; save(); ui.msg = null; updateStart(); selectDrive(nd.id); const f = document.querySelector('[data-f="dnSel"]'); if (f) f.focus(); break; }
+    case 'dDup': if (d) { const nd = cloneDrive(d); nd.code = uniqueCode(c, d.code || '1'); c.drives.push(nd); save(); selectDrive(nd.id); } break;
+    case 'dDel': if (d) { const a = await ask({ title: t('deld'), text: t('del_drive_q', d.code || '?'), buttons: [{ id: 'ok', label: t('del'), cls: 'danger' }, { id: 'cancel', label: t('cancel'), cls: 'ghost' }] }); if (a.id === 'ok') { const k = c.drives.indexOf(d); c.drives.splice(k, 1); c.sel = c.drives[Math.min(k, c.drives.length - 1)] ? c.drives[Math.min(k, c.drives.length - 1)].id : null; save(); $('detail').innerHTML = detailHTML(); refresh(true); } } break;
+    case 'cNew': { const a = await ask({ title: t('new'), input: { label: t('calc_name'), value: t('calc_default', store.calcs.length + 1) }, buttons: [{ id: 'ok', label: t('ok') }, { id: 'cancel', label: t('cancel'), cls: 'ghost' }] }); if (a.id === 'ok') { const n = newCalc((a.value || '').trim() || t('calc_default', store.calcs.length + 1)); store.calcs.push(n); store.active = n.id; save(); switchCalc(); } break; }
+    case 'cRen': { const a = await ask({ title: t('rename'), input: { label: t('calc_name'), value: c.name }, buttons: [{ id: 'ok', label: t('ok') }, { id: 'cancel', label: t('cancel'), cls: 'ghost' }] }); if (a.id === 'ok' && (a.value || '').trim()) { c.name = a.value.trim(); save(); renderCalcSel(); } break; }
+    case 'cDup': { const n = JSON.parse(JSON.stringify(c)); n.id = uid(); n.name = c.name + ' (2)'; n.drives.forEach(x => { x.id = uid(); x.assets.forEach(y => { y.id = uid(); }); }); n.sel = n.drives[0] ? n.drives[0].id : null; store.calcs.push(n); store.active = n.id; save(); switchCalc(); break; }
+    case 'cDel': { const a = await ask({ title: t('del'), text: t('del_calc_q', c.name), buttons: [{ id: 'ok', label: t('del'), cls: 'danger' }, { id: 'cancel', label: t('cancel'), cls: 'ghost' }] }); if (a.id === 'ok') { store.calcs = store.calcs.filter(x => x !== c); if (!store.calcs.length) store.calcs.push(newCalc(t('calc_default', 1))); store.active = store.calcs[0].id; save(); switchCalc(); } break; }
+    case 'printBtn': printReport(); break;
+    case 'srcGo': readSource(); break;
+    case 'drop': $('fileIn').click(); break;
+    case 'rvDiscard': ui.review = null; renderReview(); break;
+    case 'rvOn': case 'rvOff': if (ui.review) { (ui.review.shown || []).forEach(k => { ui.review.tick[k] = b.id === 'rvOn'; }); updateReviewDyn(); } break;
+    case 'rvAdd': addFromReview(); break;
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.target.id === 'drop' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); $('fileIn').click(); }
+  if (e.target.id === 'chartSvg' && chartMeta && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); const st = 0.1 * chartMeta.i; hoverAt((chartMeta.y == null ? 0 : chartMeta.y) + (e.key === 'ArrowLeft' ? -st : st)); }
+});
+function pointerY(e) { const svg = $('chartSvg'); const r = svg.getBoundingClientRect(); const x = (e.clientX - r.left) * (chartMeta.W / r.width); return (x - chartMeta.cx) / chartMeta.sx; }
+['pointermove', 'pointerdown'].forEach(n => document.addEventListener(n, e => { if (chartMeta && e.target.id === 'hit') hoverAt(pointerY(e)); }));
+document.addEventListener('dragover', e => { const z = e.target.closest && e.target.closest('#drop'); if (z) { e.preventDefault(); z.classList.add('over'); } });
+document.addEventListener('dragleave', e => { const z = e.target.closest && e.target.closest('#drop'); if (z) z.classList.remove('over'); });
+document.addEventListener('drop', e => { const z = e.target.closest && e.target.closest('#drop'); if (z) { e.preventDefault(); z.classList.remove('over'); readFiles(e.dataTransfer.files); } else if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) e.preventDefault(); });
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('pagehide', () => save(true));
+window.addEventListener('beforeunload', () => save(true));
+
+/* ================= follow the system's language and theme ================= */
+let pendingEnv = false;
+function onEnv() {
+  if (!applyLangTheme()) return;
+  const a = document.activeElement;
+  if (a && a.matches && a.matches('input[type=text],input[type=number],input[type=search]') && $('app').contains(a)) { pendingEnv = true; return; }
+  renderAll(); renderCalcSel();
+}
+document.addEventListener('focusout', () => { if (pendingEnv) { pendingEnv = false; setTimeout(renderAll, 0); } });
+function watchEnv() {
+  parentDocs().forEach(d => { try { new MutationObserver(onEnv).observe(d.documentElement, { attributes: true, attributeFilter: ['lang', 'dir', 'data-theme'] }); } catch (e) {} });
+  window.addEventListener('storage', ev => { if (ev.key === 'lang' || ev.key === 'mtms-theme') onEnv(); });
+}
+
+/* ================= start ================= */
+applyLangTheme();
+store = loadStore();
+renderAll();
+watchEnv();
+loadSources();
+</script>
+</body>
+</html>

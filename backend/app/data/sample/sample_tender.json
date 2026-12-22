@@ -1,0 +1,32 @@
+{
+  "_note": "Invented figures for tests and demonstrations only. Not real prices, rates or production. No currency is implied.",
+  "settings": {"contingencyPct": 5, "overheadPct": 10, "marginPct": 20, "currency": "XXX"},
+  "lines": [
+    {"id": "L1", "label": "DN 600", "dia": 600, "length": 300, "drives": 3, "crews": 2, "progress": 100, "templateCrews": 2,
+     "items": [
+       {"name": "Machine driver", "cat": "A", "rate": 1000, "qty": 2, "per": "D"},
+       {"name": "Site Engineer", "cat": "A", "rate": 1500, "qty": 1, "per": "P"},
+       {"name": "Jacking pipe", "cat": "B", "rate": 50, "qty": 1, "per": "L"},
+       {"name": "Site move", "cat": "B", "rate": 2000, "qty": 1, "per": "J"},
+       {"name": "Machine fuel", "cat": "B", "rate": 720, "qty": 1, "per": "W"},
+       {"name": "Consumables", "cat": "B", "kind": "pct", "rate": 10},
+       {"name": "Site cabin", "cat": "B", "rate": 800, "qty": 1, "per": "1"},
+       {"name": "MTBM depreciation", "cat": "C", "rate": 3000, "qty": 1, "per": "D", "perMachine": true},
+       {"name": "TBM refurbishment", "cat": "C", "rate": 5, "qty": 1, "per": "L"},
+       {"name": "Finance cost", "cat": "C", "rate": 400, "qty": 1, "per": "D"}
+     ]},
+    {"id": "L2", "label": "DN 1200", "dia": 1200, "length": 450, "drives": 2, "crews": 2, "progress": 90, "templateCrews": 2, "marginPct": 25,
+     "items": [
+       {"name": "Machine driver", "cat": "A", "rate": 1000, "qty": 2, "per": "D"},
+       {"name": "Jacking pipe", "cat": "B", "rate": 120, "qty": 1, "per": "L"},
+       {"name": "Mobile crane", "cat": "B", "rate": 2600, "qty": 1, "per": "W"},
+       {"name": "Site cabin", "cat": "B", "rate": 800, "qty": 1, "per": "1"},
+       {"name": "Insurance", "cat": "B", "rate": 900, "qty": 1, "per": "ceil(L/400)"},
+       {"name": "MTBM depreciation", "cat": "C", "rate": 5000, "qty": 1, "per": "D", "perMachine": true}
+     ]}
+  ],
+  "otherWorks": [
+    {"id": "O1", "desc": "DN 600 launch shaft", "qty": 2, "rate": 7000},
+    {"id": "O2", "desc": "Site establishment", "qty": 1, "rate": 5000, "marginPct": 10}
+  ]
+}
