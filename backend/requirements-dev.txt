@@ -1,0 +1,4 @@
+# Test tools only (not needed to run the system).
+-r requirements.txt
+pytest==9.2.0
+httpx==0.29.0

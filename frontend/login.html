@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in</title>
+  <style>
+    :root{--navy:#101b33;--line:#e6ebf2;--muted:#71809a;--blue:#4361ee}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:linear-gradient(135deg,#101b33,#2f438f);font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#17243a;padding:16px}
+    .box{background:#fff;border-radius:16px;padding:32px 28px;width:100%;max-width:380px;box-shadow:0 20px 50px #0004}
+    .brand{display:flex;align-items:center;gap:10px;margin-bottom:22px}
+    .mark{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#5f73ff,#7c50cf);color:#fff;display:grid;place-items:center;font:800 20px system-ui,sans-serif}
+    h1{font:800 21px system-ui,sans-serif;margin:0}
+    small{color:var(--muted);font-size:11px;letter-spacing:1px}
+    label{display:block;font-size:11px;font-weight:700;color:var(--muted);margin:14px 0 5px}
+    input{width:100%;border:1px solid var(--line);border-radius:9px;padding:12px;font:500 15px system-ui,sans-serif}
+    input:focus{outline:2px solid #b9c5ff;border-color:#9eafff}
+    button{width:100%;margin-top:20px;border:0;border-radius:9px;padding:13px;background:var(--blue);color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer}
+    button:disabled{opacity:.6}
+    .msg{margin-top:14px;font-size:13px;color:#c0392b;min-height:18px}
+    .intro{font-size:13px;color:var(--muted);line-height:1.5;margin:0 0 6px}
+  </style>
+</head>
+<body>
+  <form class="box" id="form" autocomplete="on">
+    <div class="brand"><span class="mark">M</span><div><h1 id="title">Sign in</h1><small>MICROTUNNEL MANAGEMENT SYSTEM</small></div></div>
+    <p class="intro" id="intro" hidden>No accounts exist yet. Create the first administrator account. Choose a password only you know; it is never shown again.</p>
+    <div id="name-row" hidden><label for="full_name">Your name</label><input id="full_name" autocomplete="name"></div>
+    <label for="username">Username or email</label><input id="username" autocomplete="username" required autocapitalize="none">
+    <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+    <div id="confirm-row" hidden><label for="confirm">Repeat password</label><input id="confirm" type="password" autocomplete="new-password"></div>
+    <button id="go" type="submit">Sign in</button>
+    <div class="msg" id="msg"></div>
+    <p style="margin:12px 0 0;font-size:13px" id="forgot-row"><a href="javascript:void 0" id="forgot" style="color:#4361ee">Forgot password?</a></p>
+  </form>
+  <script>
+    const $ = (s) => document.querySelector(s);
+    let setup = false, mode = 'login', linkToken = null;
+    const params = new URLSearchParams(location.search);
+    linkToken = params.get('invite') || params.get('reset');
+    const show = (id, on) => { $(id).hidden = !on; };
+    if (linkToken) {
+      // invitation or reset link: choose a password (no username field; the email is the username)
+      mode = 'link';
+      show('#forgot-row', false);
+      $('#username').required = false; $('#username').closest('form').querySelector('label[for=username]').hidden = true; $('#username').hidden = true;
+      show('#confirm-row', true);
+      $('#password').autocomplete = 'new-password';
+      $('#go').textContent = 'Set password and sign in';
+      fetch('/api/auth/token-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: linkToken }) }).then(async (r) => {
+        const t = await r.json().catch(() => ({}));
+        if (!r.ok) { $('#msg').textContent = t.detail || 'This link is not valid.'; $('#go').disabled = true; return; }
+        $('#title').textContent = t.kind === 'invite' ? 'Welcome' : 'New password';
+        $('#intro').hidden = false;
+        $('#intro').textContent = (t.kind === 'invite' ? `Hello ${t.full_name || ''}. ` : '') + `Choose a password for ${t.email}. From now on you sign in with this email and password.`;
+      });
+    }
+    $('#forgot').addEventListener('click', () => {
+      mode = 'forgot';
+      $('#title').textContent = 'Forgot password';
+      $('#intro').hidden = false; $('#intro').textContent = 'Enter the email of your account. If it exists, a link to choose a new password is sent to it.';
+      $('label[for=username]').textContent = 'Email';
+      $('#password').required = false; $('#password').hidden = true; $('label[for=password]').hidden = true;
+      show('#forgot-row', false);
+      $('#go').textContent = 'Send link';
+    });
+    fetch('/api/auth/status').then((r) => r.json()).then((s) => {
+      if (s.user && !linkToken) { location.replace('/'); return; }
+      if (linkToken) return;
+      if (s.needs_setup) {
+        setup = true;
+        $('#title').textContent = 'Create admin account';
+        $('#intro').hidden = $('#name-row').hidden = $('#confirm-row').hidden = false;
+        $('#password').autocomplete = 'new-password';
+        $('#go').textContent = 'Create account';
+      }
+    }).catch(() => { $('#msg').textContent = 'The system is not reachable.'; });
+    $('#form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('#msg').textContent = '';
+      if (mode === 'forgot') {
+        $('#go').disabled = true;
+        const r = await fetch('/api/auth/forgot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: $('#username').value.trim() }) });
+        const d = await r.json().catch(() => ({}));
+        $('#msg').style.color = '#138b6c'; $('#msg').textContent = d.message || 'If this email has an account, a link is on its way.';
+        return;
+      }
+      if (mode === 'link') {
+        if ($('#password').value !== $('#confirm').value) { $('#msg').textContent = 'The two passwords are not the same.'; return; }
+        $('#go').disabled = true;
+        const r = await fetch('/api/auth/accept', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: linkToken, password: $('#password').value }) });
+        $('#go').disabled = false;
+        if (r.ok) { location.replace('/'); return; }
+        const err = await r.json().catch(() => ({}));
+        $('#msg').textContent = typeof err.detail === 'string' ? err.detail : 'Please choose a stronger password.';
+        return;
+      }
+      if (setup && $('#password').value !== $('#confirm').value) { $('#msg').textContent = 'The two passwords are not the same.'; return; }
+      $('#go').disabled = true;
+      const body = { username: $('#username').value.trim(), password: $('#password').value };
+      if (setup) body.full_name = $('#full_name').value.trim() || null;
+      const r = await fetch(setup ? '/api/auth/setup' : '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      $('#go').disabled = false;
+      if (r.ok) { location.replace('/'); return; }
+      const err = await r.json().catch(() => ({}));
+      $('#msg').textContent = typeof err.detail === 'string' ? err.detail : 'Please check the username and password.';
+      $('#password').value = '';
+    });
+  </script>
+</body>
+</html>
